@@ -15,6 +15,7 @@ const nextConfig = {
     '/members/warm-up': ['./members-content/*.html'],
     '/members/biomechanics': ['./members-content/*.html'],
     '/members/download/**': ['./members-content/downloads/*'],
+    '/admin/tools/movement': ['./staff-content/*.html'],
   },
   reactStrictMode: true,
   async headers() {

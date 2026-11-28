@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b2f63">
+<link rel="icon" href="/icon.png">
+<title>Movement Analysis · ASPARC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#f2f5f8;--surface:#fff;--raise:#f7f9fc;--ink:#101820;--muted:#566474;--line:#d9e1ea;--royal:#14519c;--deep:#0b2f63;--sky:#6b9fc5;--sky-soft:#e4eef7;--spark:#f2a900;--good:#1d8a55;--bad:#c2372f;--warn:#b26a00;
+ --display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body);padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:var(--display);text-transform:uppercase;margin:0;line-height:1}
+button,select,input{font:inherit}
+.bar{position:sticky;top:0;z-index:20;background:var(--deep);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top))}
+.bar img{height:30px;width:auto;border-radius:3px;background:#fff}
+.bar h1{font-size:1.35rem;letter-spacing:.02em;flex:1}
+.bar a{color:#cfe0f5;text-decoration:none;font-weight:600;font-size:.9rem;white-space:nowrap}
+.wrap{max-width:820px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{font-size:1.3rem;margin-bottom:10px}
+.lbl{display:block;font-size:.78rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.field{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.grid2{grid-template-columns:1fr}}
+.seg{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--raise);border:1px solid var(--line);border-radius:12px}
+.seg button{flex:1;border:0;background:none;padding:9px 10px;border-radius:9px;font-weight:600;color:var(--muted);cursor:pointer;min-width:max-content}
+.seg button[aria-pressed="true"]{background:var(--royal);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:14px 16px;font-weight:700;cursor:pointer;background:var(--royal);color:#fff;text-decoration:none}
+.btn.alt{background:#fff;color:var(--royal);border:2px solid var(--royal)}
+.btn.small{padding:9px 12px;font-size:.92rem;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;margin:12px 0}
+.check input{width:20px;height:20px;margin-top:2px;flex:none}
+details.tips{background:var(--sky-soft);border-radius:12px;padding:10px 14px;margin-top:12px}
+details.tips summary{font-weight:700;cursor:pointer;color:var(--royal)}
+details.tips ul{margin:8px 0 2px;padding-left:20px}
+details.tips li{margin-bottom:4px}
+.note{font-size:.85rem;color:var(--muted)}
+.progress{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0}
+.progress i{display:block;height:100%;width:0;background:var(--royal);transition:width .2s}
+.stage{position:relative;background:#0b1119;border-radius:14px;overflow:hidden;touch-action:pan-y}
+.stage video,.stage canvas{display:block;width:100%;height:auto}
+.stage canvas.ov{position:absolute;inset:0;width:100%;height:100%}
+.stage .badge{position:absolute;left:10px;top:10px;background:rgba(11,47,99,.85);color:#fff;font:700 .8rem var(--body);padding:5px 9px;border-radius:999px}
+.stage .badge.warn{background:rgba(178,106,0,.9)}
+.ctrl{display:flex;align-items:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.ctrl .round{width:46px;height:46px;border-radius:50%;border:0;background:var(--royal);color:#fff;font-size:1.05rem;cursor:pointer;flex:none}
+.ctrl .step{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700;color:var(--royal)}
+.ctrl input[type=range]{flex:1 1 160px;accent-color:var(--royal);min-width:0;height:30px}
+.ctrl .t{font:600 .85rem var(--body);color:var(--muted);min-width:70px;text-align:right}
+.reads{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.read{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:9px 11px;border-top:4px solid var(--royal)}
+.read.low{opacity:.55;border-top-color:var(--line)}
+.read.screen{border-top-color:var(--spark)}
+.read dt{font:600 .7rem/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.read dd{margin:2px 0 0;font:800 1.6rem/1 var(--display)}
+.read small{display:block;font-size:.72rem;color:var(--muted);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:.82rem;font-weight:600;color:var(--muted);cursor:pointer}
+.chips button[aria-pressed="true"]{border-color:var(--royal);color:var(--royal);background:var(--sky-soft)}
+.chart{width:100%;height:auto;display:block;background:var(--raise);border:1px solid var(--line);border-radius:12px;touch-action:none}
+.events{display:grid;gap:8px;margin-top:10px}
+.ev{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.ev b{font-weight:700}.ev span{color:var(--muted);font-size:.88rem}
+.ev button{border:0;background:var(--sky-soft);color:var(--royal);font-weight:700;border-radius:8px;padding:7px 10px;cursor:pointer}
+.ev .x{background:none;color:var(--muted);padding:6px}
+.quality{display:flex;gap:10px;align-items:center;font-size:.9rem;margin-top:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--good);flex:none}.dot.warn{background:var(--spark)}.dot.bad{background:var(--bad)}
+.hidden{display:none!important}
+.err{background:#fbe7e5;color:#7a1c16;border-radius:12px;padding:12px 14px;margin-top:10px}
+.foot{font-size:.8rem;color:var(--muted);text-align:center;padding:10px 16px 30px}
+</style>
+</head>
+<body>
+<div class="bar"><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>Movement Analysis</h1><a href="/admin/movement">← Dashboard</a></div>
+<div class="wrap">
+
+<!-- 1. Set up -->
+<section class="card" id="setup">
+  <h2>New analysis</h2>
+  <div class="grid2">
+    <div><label class="lbl" for="client">Client (optional)</label><input id="client" class="field" placeholder="e.g. Sam Player" autocomplete="off"></div>
+    <div><label class="lbl" for="move">Movement</label>
+      <select id="move" class="field">
+        <option value="squat">Squat / lunge</option>
+        <option value="run">Running / sprinting</option>
+        <option value="land">Landing / drop jump</option>
+        <option value="slsq">Single-leg squat</option>
+        <option value="hinge">Hip hinge (RDL)</option>
+        <option value="custom">Other movement</option>
+      </select></div>
+  </div>
+  <div style="margin-top:12px"><span class="lbl">Camera view</span>
+    <div class="seg" id="view"><button type="button" data-v="side" aria-pressed="true">Side-on</button><button type="button" data-v="front" aria-pressed="false">Front-on</button></div>
+  </div>
+  <label class="check"><input type="checkbox" id="consent"><span>The client (or their parent/guardian if under 18) has agreed to be filmed for this analysis.</span></label>
+  <div class="btns">
+    <label class="btn" id="recBtn" aria-disabled="true">● Record video<input type="file" id="rec" accept="video/*" capture="environment" class="hidden"></label>
+    <label class="btn alt" id="pickBtn" aria-disabled="true">Choose video<input type="file" id="pick" accept="video/*" class="hidden"></label>
+  </div>
+  <details class="tips" open><summary>Filming for accurate angles</summary>
+    <ul>
+      <li><b>Side-on is the most accurate view</b> for knee, hip and trunk angles. Front-on angles are a visual screen only.</li>
+      <li>Phone on a tripod or stable surface, at about hip height, <b>square to the movement</b> (not angled).</li>
+      <li>2–4 m away, the <b>whole body in frame</b> the whole time, including the feet.</li>
+      <li>Good light, plain background, fitted clothing. Only one person in shot.</li>
+      <li>Use 60 fps or slow-mo for running and jumping. Keep clips short (3–15 s).</li>
+      <li>Joints on the far side of the body are less accurate, so read the side closest to the camera.</li>
+    </ul>
+  </details>
+  <p class="note" style="margin-top:10px">The video is analysed on this phone. Nothing is uploaded or saved unless you export it.</p>
+</section>
+
+<!-- 2. Working -->
+<section class="card hidden" id="work">
+  <h2 id="workTitle">Analysing</h2>
+  <div class="progress"><i id="bar"></i></div>
+  <p class="note" id="workNote">Loading the movement AI…</p>
+  <div class="err hidden" id="err"></div>
+</section>
+
+<!-- 3. Results -->
+<section class="hidden" id="results">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <div><h2 id="resTitle" style="margin-bottom:4px">Results</h2><span class="note" id="resMeta"></span></div>
+      <div class="seg" id="mode" style="flex:0 1 auto"><button type="button" data-m="both" aria-pressed="true">Video + lines</button><button type="button" data-m="video" aria-pressed="false">Video</button><button type="button" data-m="fig" aria-pressed="false">2D graphic</button></div>
+    </div>
+    <div class="stage" id="stage"><video id="vid" playsinline muted preload="auto"></video><canvas class="ov" id="ov"></canvas><canvas id="fig" class="hidden"></canvas><span class="badge" id="badge"></span></div>
+    <div class="ctrl">
+      <button class="round" id="play" aria-label="Play">▶</button>
+      <button class="step" id="prev" aria-label="Previous frame">‹</button>
+      <button class="step" id="next" aria-label="Next frame">›</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Scrub through the video">
+      <span class="t" id="time">0.00 s</span>
+    </div>
+    <div class="seg" id="speed"><button type="button" data-s="1" aria-pressed="false">Normal</button><button type="button" data-s="0.5" aria-pressed="true">½ speed</button><button type="button" data-s="0.25" aria-pressed="false">¼ speed</button></div>
+    <div class="seg" id="sideSel" style="margin-top:8px"></div>
+    <dl class="reads" id="reads"></dl>
+    <div class="quality"><span class="dot" id="qDot"></span><span id="qText"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>Angles over time</h2>
+    <div class="chips" id="chips"></div>
+    <svg class="chart" id="chart" viewBox="0 0 640 220" role="img" aria-label="Joint angles over time"></svg>
+    <p class="note" style="margin-top:6px">Tap or drag on the chart to jump to that moment.</p>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2>Key moments</h2>
+      <button class="btn small" id="mark">★ Mark this frame</button>
+    </div>
+    <div class="events" id="events"></div>
+  </div>
+
+  <div class="card">
+    <h2>Export</h2>
+    <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <button class="btn" id="saveImg">Save image</button>
+      <button class="btn alt" id="saveClip">Export replay video</button>
+      <button class="btn alt" id="saveCsv">Export angles (CSV)</button>
+      <button class="btn alt" id="again">New analysis</button>
+    </div>
+    <p class="note" id="exportNote" style="margin-top:10px">Images and replays use the current view (video with lines, or the 2D graphic) and include the client, movement and date.</p>
+  </div>
+</section>
+</div>
+<p class="foot">ASPARC Movement Analysis · AI pose estimation (Google MediaPipe) runs on this device. Angles are 2D estimates from one camera: most reliable side-on for the knee, hip and trunk on the near side. Front-on angles are a screening aid, not a diagnosis.</p>
+
+<script type="module">
+const MP_VER = '0.10.14';
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+const FPS = 30;
+const $ = (id) => document.getElementById(id);
+const L = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28, lhe: 29, rhe: 30, lt: 31, rt: 32 };
+const SIDE = { L: { s: L.ls, e: L.le, w: L.lw, h: L.lh, k: L.lk, a: L.la, he: L.lhe, t: L.lt }, R: { s: L.rs, e: L.re, w: L.rw, h: L.rh, k: L.rk, a: L.ra, he: L.rhe, t: L.rt } };
+const BONES = [['s', 'e'], ['e', 'w'], ['s', 'h'], ['h', 'k'], ['k', 'a'], ['a', 'he'], ['he', 't'], ['a', 't']];
+const PRESET = {
+  squat: { name: 'Squat / lunge', side: ['knee', 'hip', 'trunk', 'shin', 'ankle'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+  run: { name: 'Running / sprinting', side: ['knee', 'hip', 'trunk', 'shin'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'hip' },
+  land: { name: 'Landing / drop jump', side: ['knee', 'hip', 'trunk', 'ankle'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+  slsq: { name: 'Single-leg squat', side: ['knee', 'hip', 'trunk', 'shin'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+  hinge: { name: 'Hip hinge (RDL)', side: ['hip', 'knee', 'trunk', 'shin'], front: ['pelvis', 'tlean', 'fppaL', 'fppaR'], peak: 'hip' },
+  custom: { name: 'Movement', side: ['knee', 'hip', 'trunk', 'shin', 'ankle', 'elbow'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+};
+const METRIC = {
+  knee: { label: 'Knee bend', unit: '°', note: 'flexion' },
+  hip: { label: 'Hip bend', unit: '°', note: 'flexion' },
+  trunk: { label: 'Trunk lean', unit: '°', note: '+ forward' },
+  shin: { label: 'Shin angle', unit: '°', note: '+ knee ahead of ankle' },
+  ankle: { label: 'Ankle', unit: '°', note: 'dorsiflexion' },
+  elbow: { label: 'Elbow bend', unit: '°', note: 'flexion' },
+  fppaL: { label: 'Left knee line', unit: '°', note: '+ inward (valgus)', screen: true },
+  fppaR: { label: 'Right knee line', unit: '°', note: '+ inward (valgus)', screen: true },
+  pelvis: { label: 'Pelvis tilt', unit: '°', note: '+ left hip higher', screen: true },
+  tlean: { label: 'Trunk side lean', unit: '°', note: '+ toward left', screen: true },
+};
+const COLORS = ['#14519c', '#f2a900', '#1d8a55', '#c2372f', '#6b9fc5', '#7a4fb5'];
+
+let state = { view: 'side', move: 'squat', client: '', frames: [], dur: 0, W: 0, H: 0, side: 'L', facing: 1, idx: 0, playing: false, speed: 0.5, mode: 'both', marks: [], shown: [], file: null };
+
+// ---------- set-up controls ----------
+function segInit(id, attr, cb) { $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); cb(b.dataset[attr]); }); }
+segInit('view', 'v', (v) => (state.view = v));
+const consent = $('consent');
+function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id) => { $(id).setAttribute('aria-disabled', ok ? 'false' : 'true'); $(id).style.opacity = ok ? 1 : .45; }); $('rec').disabled = $('pick').disabled = !ok; }
+consent.addEventListener('change', gate); gate();
+['rec', 'pick'].forEach((id) => $(id).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) start(f); }));
+$('again').addEventListener('click', () => { stop(); $('results').classList.add('hidden'); $('setup').classList.remove('hidden'); window.scrollTo(0, 0); });
+
+// ---------- pose model ----------
+let landmarker = null;
+async function loadModel() {
+  if (window.__mockPose) return window.__mockPose;
+  if (landmarker) return landmarker;
+  const vision = await import(/* @vite-ignore */ `${MP_URL}/vision_bundle.mjs`);
+  const files = await vision.FilesetResolver.forVisionTasks(`${MP_URL}/wasm`);
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+  try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts('GPU')); }
+  catch (e) { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts('CPU')); }
+  return landmarker;
+}
+
+// ---------- analysis ----------
+const vid = $('vid');
+function seek(t) { return new Promise((res) => { const done = () => { vid.removeEventListener('seeked', done); res(); }; vid.addEventListener('seeked', done); vid.currentTime = t; setTimeout(done, 1500); }); }
+async function start(file) {
+  state.move = $('move').value; state.client = $('client').value.trim(); state.file = file; state.marks = [];
+  $('setup').classList.add('hidden'); $('work').classList.remove('hidden'); $('err').classList.add('hidden');
+  $('workTitle').textContent = 'Analysing'; setProg(0, 'Loading the movement AI…');
+  try {
+    vid.src = URL.createObjectURL(file);
+    await new Promise((res, rej) => { vid.onloadeddata = res; vid.onerror = () => rej(new Error("This video format can't be read. Try recording again, or export it as MP4.")); });
+    state.W = vid.videoWidth; state.H = vid.videoHeight; state.dur = vid.duration;
+    if (!isFinite(state.dur) || state.dur <= 0) throw new Error('Could not read the video length.');
+    if (state.dur > 30) throw new Error('Please trim the clip to 30 seconds or less (3–15 s works best).');
+    const lm = await loadModel();
+    const n = Math.max(2, Math.floor(state.dur * FPS));
+    const raw = [];
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(state.dur - 0.001, i / FPS);
+      await seek(t);
+      let r = null;
+      try { r = lm.detectForVideo(vid, Math.round(i * 1000 / FPS) + 1); } catch (e) { r = null; }
+      const p = r && r.landmarks && r.landmarks[0] ? r.landmarks[0].map((q) => ({ x: q.x * state.W, y: q.y * state.H, z: q.z, v: q.visibility ?? 1 })) : null;
+      raw.push({ t, p });
+      if (i % 3 === 0) setProg((i + 1) / n, `Tracking frame ${i + 1} of ${n}`);
+    }
+    if (raw.filter((f) => f.p).length < n * 0.3) throw new Error("Couldn't find a person in most of the video. Check the whole body is in frame, in good light, with only one person in shot.");
+    state.frames = smooth(raw);
+    chooseSide();
+    compute();
+    showResults();
+  } catch (e) {
+    $('err').textContent = (e && e.message) || String(e);
+    $('err').classList.remove('hidden');
+    $('workTitle').textContent = "Couldn't analyse that video";
+    $('workNote').innerHTML = '<button class="btn small" id="back">Try another video</button>';
+    $('back').onclick = () => { $('work').classList.add('hidden'); $('setup').classList.remove('hidden'); };
+  }
+}
+function setProg(f, txt) { $('bar').style.width = Math.round(f * 100) + '%'; $('workNote').textContent = txt; }
+
+/* centred moving average over 5 frames, gaps filled from neighbours */
+function smooth(raw) {
+  const n = raw.length, K = 2, out = [];
+  for (let i = 0; i < n; i++) {
+    if (!raw[i].p) { out.push({ t: raw[i].t, p: null }); continue; }
+    const p = raw[i].p.map((q, j) => { let sx = 0, sy = 0, sw = 0, sv = 0, c = 0;
+      for (let k = -K; k <= K; k++) { const f = raw[i + k]; if (!f || !f.p) continue; const w = K + 1 - Math.abs(k); sx += f.p[j].x * w; sy += f.p[j].y * w; sw += w; sv += f.p[j].v; c++; }
+      return { x: sx / sw, y: sy / sw, z: q.z, v: sv / c }; });
+    out.push({ t: raw[i].t, p });
+  }
+  return out;
+}
+function chooseSide() {
+  let l = 0, r = 0, dir = 0;
+  for (const f of state.frames) { if (!f.p) continue; const P = f.p;
+    l += P[L.lh].v + P[L.lk].v + P[L.la].v - (P[L.lk].z) ; r += P[L.rh].v + P[L.rk].v + P[L.ra].v - (P[L.rk].z);
+    dir += (P[L.lt].x - P[L.lhe].x) + (P[L.rt].x - P[L.rhe].x) + 0.5 * (P[L.nose].x - (P[L.ls].x + P[L.rs].x) / 2); }
+  state.side = l >= r ? 'L' : 'R'; state.facing = dir >= 0 ? 1 : -1;
+}
+function ang(a, b, c) { const v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y]; const d = Math.hypot(...v1) * Math.hypot(...v2); if (!d) return NaN; return Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / d))) * 180 / Math.PI; }
+function vang(a0, a1, b0, b1) { const u = [a1.x - a0.x, a1.y - a0.y], v = [b1.x - b0.x, b1.y - b0.y]; const d = Math.hypot(...u) * Math.hypot(...v); if (!d) return NaN; return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / d))) * 180 / Math.PI; }
+function fromVertical(lo, hi, facing) { const dx = (hi.x - lo.x) * facing, dy = lo.y - hi.y; return Math.atan2(dx, dy) * 180 / Math.PI; }
+function fppa(h, k, a, midX) { const a0 = 180 - ang(h, k, a); const u = (k.y - h.y) / ((a.y - h.y) || 1e-6); const lx = h.x + (a.x - h.x) * u; const inward = Math.sign(midX - h.x) * (k.x - lx); return inward >= 0 ? a0 : -a0; }
+function compute() {
+  const S = SIDE[state.side], fac = state.facing;
+  for (const f of state.frames) {
+    f.m = {}; f.q = {};
+    if (!f.p) continue; const P = f.p, g = (k) => P[S[k]];
+    const vis = (...ks) => Math.min(...ks.map((k) => g(k).v));
+    f.m.knee = 180 - ang(g('h'), g('k'), g('a')); f.q.knee = vis('h', 'k', 'a');
+    f.m.hip = 180 - ang(g('s'), g('h'), g('k')); f.q.hip = vis('s', 'h', 'k');
+    f.m.trunk = fromVertical(g('h'), g('s'), fac); f.q.trunk = vis('s', 'h');
+    f.m.shin = fromVertical(g('a'), g('k'), fac); f.q.shin = vis('k', 'a');
+    f.m.ankle = 90 - vang(g('a'), g('k'), g('he'), g('t')); f.q.ankle = vis('k', 'a', 't', 'he');
+    f.m.elbow = 180 - ang(g('s'), g('e'), g('w')); f.q.elbow = vis('s', 'e', 'w');
+    const mid = (P[L.lh].x + P[L.rh].x) / 2;
+    f.m.fppaL = fppa(P[L.lh], P[L.lk], P[L.la], mid); f.q.fppaL = Math.min(P[L.lh].v, P[L.lk].v, P[L.la].v);
+    f.m.fppaR = fppa(P[L.rh], P[L.rk], P[L.ra], mid); f.q.fppaR = Math.min(P[L.rh].v, P[L.rk].v, P[L.ra].v);
+    const lr = P[L.lh].x > P[L.rh].x ? 1 : -1; // person's left on image right when facing camera
+    f.m.pelvis = Math.atan2(P[L.rh].y - P[L.lh].y, Math.abs(P[L.lh].x - P[L.rh].x)) * 180 / Math.PI; f.q.pelvis = Math.min(P[L.lh].v, P[L.rh].v);
+    const sm = { x: (P[L.ls].x + P[L.rs].x) / 2, y: (P[L.ls].y + P[L.rs].y) / 2 }, hm = { x: mid, y: (P[L.lh].y + P[L.rh].y) / 2 };
+    f.m.tlean = Math.atan2((sm.x - hm.x) * lr, hm.y - sm.y) * 180 / Math.PI; f.q.tlean = Math.min(P[L.ls].v, P[L.rs].v, P[L.lh].v, P[L.rh].v);
+  }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const f of state.frames) if (f.p) for (const q of f.p) if (q.v > .3) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  state.box = isFinite(x0) ? { x0, x1, y0, y1 } : null;
+  state.shown = PRESET[state.move][state.view].slice(0, 3);
+  autoEvents();
+}
+function series(k) { return state.frames.map((f) => (f.m && isFinite(f.m[k]) ? f.m[k] : null)); }
+function autoEvents() {
+  const P = PRESET[state.move], keys = state.view === 'side' ? [P.peak] : ['fppaL', 'fppaR'];
+  state.auto = [];
+  for (const k of keys) { const s = series(k); let bi = -1; s.forEach((v, i) => { if (v != null && (state.frames[i].q[k] ?? 1) > 0.5 && (bi < 0 || v > s[bi])) bi = i; });
+    if (bi >= 0 && (state.view === 'side' || s[bi] > 3)) state.auto.push({ i: bi, label: state.view === 'side' ? `Peak ${METRIC[k].label.toLowerCase()}` : `Most inward ${k === 'fppaL' ? 'left' : 'right'} knee`, auto: true }); }
+}
+
+// ---------- results UI ----------
+const ov = $('ov'), oc = ov.getContext('2d'), fig = $('fig'), fc = fig.getContext('2d');
+function showResults() {
+  $('work').classList.add('hidden'); $('results').classList.remove('hidden');
+  $('resTitle').textContent = (state.client ? state.client + ' · ' : '') + PRESET[state.move].name;
+  $('resMeta').textContent = `${state.view === 'side' ? 'Side-on' : 'Front-on'} · ${state.dur.toFixed(1)} s · ${new Date().toLocaleDateString('en-AU')}`;
+  ov.width = state.W; ov.height = state.H; fig.width = state.W; fig.height = state.H;
+  $('scrub').max = state.frames.length - 1;
+  const sideSel = $('sideSel');
+  if (state.view === 'side') {
+    sideSel.innerHTML = `<button type="button" data-s="L" aria-pressed="${state.side === 'L'}">Left side to camera</button><button type="button" data-s="R" aria-pressed="${state.side === 'R'}">Right side to camera</button>`;
+    sideSel.classList.remove('hidden');
+  } else sideSel.classList.add('hidden');
+  const good = state.frames.filter((f) => f.p && Math.min(f.q.knee ?? 0, f.q.hip ?? 0) > 0.6).length / state.frames.length;
+  state.quality = good;
+  $('qDot').className = 'dot' + (good > .85 ? '' : good > .6 ? ' warn' : ' bad');
+  $('qText').textContent = good > .85 ? `Good tracking in ${Math.round(good * 100)}% of frames.` : good > .6 ? `Fair tracking (${Math.round(good * 100)}% of frames). Check the angles against the video.` : `Poor tracking (${Math.round(good * 100)}% of frames). Re-film side-on with the whole body in frame.`;
+  chipsInit(); go(state.auto[0] ? state.auto[0].i : 0); renderEvents(); drawChart();
+  window.scrollTo(0, 0);
+}
+segInit('mode', 'm', (m) => { state.mode = m; $('fig').classList.toggle('hidden', m !== 'fig'); vid.classList.toggle('hidden', m === 'fig'); ov.classList.toggle('hidden', m === 'fig'); draw(); });
+segInit('speed', 's', (s) => { state.speed = +s; vid.playbackRate = +s; });
+$('sideSel').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state.side = b.dataset.s; $('sideSel').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); compute(); chipsInit(); renderEvents(); drawChart(); go(state.idx); });
+$('scrub').addEventListener('input', (e) => { stop(); go(+e.target.value); });
+$('prev').onclick = () => { stop(); go(state.idx - 1); };
+$('next').onclick = () => { stop(); go(state.idx + 1); };
+$('play').onclick = () => (state.playing ? stop() : play());
+function play() { if (state.idx >= state.frames.length - 1) go(0); state.playing = true; $('play').textContent = '❚❚'; vid.playbackRate = state.speed; vid.currentTime = state.frames[state.idx].t; vid.play().catch(() => {}); tick(); }
+function stop() { state.playing = false; $('play').textContent = '▶'; try { vid.pause(); } catch (e) {} }
+function tick() { if (!state.playing) return; const i = Math.min(state.frames.length - 1, Math.round(vid.currentTime * FPS)); state.idx = i; paint(); if (vid.ended || i >= state.frames.length - 1) { stop(); return; } requestAnimationFrame(tick); }
+async function go(i) { i = Math.max(0, Math.min(state.frames.length - 1, i)); state.idx = i; paint(); if (!state.playing) { vid.currentTime = state.frames[i].t; } }
+vid.addEventListener('seeked', () => { if (!state.playing) draw(); });
+function paint() { $('scrub').value = state.idx; $('time').textContent = state.frames[state.idx].t.toFixed(2) + ' s'; draw(); reads(); chartCursor(); }
+
+function pt(P, i) { return P[i]; }
+function draw() {
+  const f = state.frames[state.idx]; if (!f) return;
+  oc.clearRect(0, 0, ov.width, ov.height);
+  const badge = $('badge');
+  if (!f.p) { badge.textContent = 'No body found in this frame'; badge.className = 'badge warn'; if (state.mode === 'fig') drawFig(null); return; }
+  badge.textContent = state.view === 'side' ? `${state.side === 'L' ? 'Left' : 'Right'} side · near limbs bold` : 'Front-on · screening view'; badge.className = 'badge';
+  if (state.mode === 'both') drawSkeleton(oc, f.p, ov.width, true);
+  if (state.mode === 'fig') drawFig(f.p);
+}
+function lw(W) { return Math.max(3, W / 160); }
+function drawSkeleton(c, P, W, angles) {
+  const near = state.view === 'side' ? state.side : null, w = lw(W);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const sides = near ? [near === 'L' ? 'R' : 'L', near] : ['L', 'R'];
+  for (const sd of sides) { const S = SIDE[sd], isNear = !near || sd === near;
+    c.strokeStyle = isNear ? '#f2a900' : 'rgba(107,159,197,.85)'; c.lineWidth = isNear ? w * 1.4 : w;
+    for (const [a, b] of BONES) { const A = P[S[a]], B = P[S[b]]; if (A.v < .3 || B.v < .3) continue; c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(B.x, B.y); c.stroke(); } }
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = w * .8;
+  [[L.ls, L.rs], [L.lh, L.rh]].forEach(([a, b]) => { c.beginPath(); c.moveTo(P[a].x, P[a].y); c.lineTo(P[b].x, P[b].y); c.stroke(); });
+  for (const sd of sides) { const S = SIDE[sd], isNear = !near || sd === near; for (const k of ['s', 'h', 'k', 'a', 'e']) { const p = P[S[k]]; if (p.v < .3) continue; c.fillStyle = isNear ? '#fff' : 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(p.x, p.y, w * (isNear ? .9 : .6), 0, 7); c.fill(); } }
+  if (angles) drawArcs(c, P, W);
+}
+function arcAt(c, B, A, C, val, W, col) {
+  const r = W / 18, a1 = Math.atan2(A.y - B.y, A.x - B.x), a2 = Math.atan2(C.y - B.y, C.x - B.x);
+  let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  c.strokeStyle = col; c.lineWidth = lw(W) * .8; c.beginPath(); c.arc(B.x, B.y, r, a1, a1 + d, d < 0); c.stroke();
+  const fs = Math.max(14, W / 26); c.font = `800 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  const mid = a1 + d / 2, tx = B.x - Math.cos(mid) * r * 1.9, ty = B.y - Math.sin(mid) * r * 1.9;
+  const txt = Math.round(val) + '°', tw = c.measureText(txt).width;
+  c.fillStyle = 'rgba(11,47,99,.88)'; roundRect(c, tx - tw / 2 - 6, ty - fs * .62, tw + 12, fs * 1.2, 6); c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, tx, ty + 1);
+}
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function drawArcs(c, P, W) {
+  const f = state.frames[state.idx];
+  if (state.view === 'side') { const S = SIDE[state.side], g = (k) => P[S[k]];
+    if (state.shown.includes('knee') && f.q.knee > .5) arcAt(c, g('k'), g('h'), g('a'), f.m.knee, W, '#fff');
+    if (state.shown.includes('hip') && f.q.hip > .5) arcAt(c, g('h'), g('s'), g('k'), f.m.hip, W, '#fff');
+    if (state.shown.includes('elbow') && f.q.elbow > .5) arcAt(c, g('e'), g('s'), g('w'), f.m.elbow, W, '#fff');
+    if (state.shown.includes('trunk') && f.q.trunk > .5) { const h = g('h'); c.setLineDash([8, 8]); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = lw(W) * .6; c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(h.x, h.y - W / 5); c.stroke(); c.setLineDash([]); }
+  } else {
+    const mid = (P[L.lh].x + P[L.rh].x) / 2;
+    for (const [h, k, a, key] of [[L.lh, L.lk, L.la, 'fppaL'], [L.rh, L.rk, L.ra, 'fppaR']]) { if (f.q[key] < .5) continue;
+      c.setLineDash([8, 8]); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = lw(W) * .6; c.beginPath(); c.moveTo(P[h].x, P[h].y); c.lineTo(P[a].x, P[a].y); c.stroke(); c.setLineDash([]);
+      const v = f.m[key]; c.fillStyle = v > 10 ? '#c2372f' : '#1d8a55'; c.beginPath(); c.arc(P[k].x, P[k].y, lw(W) * 1.6, 0, 7); c.fill();
+      arcAt(c, P[k], P[h], P[a], Math.abs(v), W, '#fff'); }
+  }
+}
+/* ASPARC-style 2D graphic: the client's own movement as a clean stick figure on a grid */
+function drawFig(P, c = fc, Wd = fig.width, Hd = fig.height) {
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, Wd, Hd);
+  const step = Math.max(24, Wd / 16); c.strokeStyle = '#e3eaf2'; c.lineWidth = 1;
+  for (let x = 0; x < Wd; x += step) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Hd); c.stroke(); }
+  for (let y = 0; y < Hd; y += step) { c.beginPath(); c.moveTo(0, y); c.lineTo(Wd, y); c.stroke(); }
+  if (!P) return;
+  let sc = Math.min(Wd / state.W, Hd / state.H), ox = 0, oy = 0;
+  const B = state.box; if (B) { const bw = (B.x1 - B.x0) * 1.35 + 1, bh = (B.y1 - B.y0) * 1.3 + 1; sc = Math.min(Wd / bw, Hd / bh); ox = Wd / 2 - (B.x0 + B.x1) / 2 * sc; oy = Hd * .52 - (B.y0 + B.y1) / 2 * sc; }
+  const Q = P.map((p) => ({ x: p.x * sc + ox, y: p.y * sc + oy, v: p.v }));
+  const gy = Math.max(Q[L.lhe].y, Q[L.rhe].y, Q[L.lt].y, Q[L.rt].y) + lw(Wd);
+  c.fillStyle = '#e4eef7'; c.fillRect(0, gy, Wd, Hd - gy); c.strokeStyle = '#566474'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, gy); c.lineTo(Wd, gy); c.stroke();
+  const near = state.view === 'side' ? state.side : null, w = lw(Wd) * 1.6;
+  const sides = near ? [near === 'L' ? 'R' : 'L', near] : ['L', 'R'];
+  c.lineCap = 'round';
+  for (const sd of sides) { const S = SIDE[sd], isNear = !near || sd === near; c.strokeStyle = isNear ? '#14519c' : '#9cbddb'; c.lineWidth = isNear ? w : w * .8;
+    for (const [a, b] of BONES) { if (a === 's' && b === 'h') continue; const A = Q[S[a]], B = Q[S[b]]; if (A.v < .3 || B.v < .3) continue; c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(B.x, B.y); c.stroke(); } }
+  const sm = { x: (Q[L.ls].x + Q[L.rs].x) / 2, y: (Q[L.ls].y + Q[L.rs].y) / 2 }, hm = { x: (Q[L.lh].x + Q[L.rh].x) / 2, y: (Q[L.lh].y + Q[L.rh].y) / 2 };
+  c.strokeStyle = '#14519c'; c.lineWidth = w * 1.25; c.beginPath(); c.moveTo(hm.x, hm.y); c.lineTo(sm.x, sm.y); c.stroke();
+  if (!near) { c.lineWidth = w * .8; [[L.ls, L.rs], [L.lh, L.rh]].forEach(([a, b]) => { c.beginPath(); c.moveTo(Q[a].x, Q[a].y); c.lineTo(Q[b].x, Q[b].y); c.stroke(); }); }
+  const hd = Q[L.nose], hr = Math.max(w * 1.3, Math.hypot(sm.x - hm.x, sm.y - hm.y) * .2);
+  const hx = hd.v > .3 ? hd.x : sm.x, hy = hd.v > .3 ? Math.min(hd.y, sm.y - hr * 1.2) : sm.y - hr * 1.6;
+  c.fillStyle = '#14519c'; c.beginPath(); c.arc(hx, hy, hr, 0, 7); c.fill();
+  const f = state.frames[state.idx]; if (f && f.p) { const save = state.idx; drawArcs(c, Q, Wd); state.idx = save; }
+}
+function reads() {
+  const f = state.frames[state.idx], box = $('reads'); box.innerHTML = '';
+  const keys = PRESET[state.move][state.view];
+  for (const k of keys) { const M = METRIC[k], v = f.m ? f.m[k] : NaN, q = f.q ? f.q[k] ?? 0 : 0;
+    const d = document.createElement('div'); d.className = 'read' + (q < .5 || !isFinite(v) ? ' low' : '') + (M.screen ? ' screen' : '');
+    d.innerHTML = `<dt>${M.label}</dt><dd>${isFinite(v) && q >= .3 ? Math.round(v) + M.unit : '–'}</dd><small>${M.note}${q < .5 ? ' · low confidence' : ''}</small>`;
+    box.appendChild(d); }
+}
+function chipsInit() {
+  const box = $('chips'); box.innerHTML = '';
+  PRESET[state.move][state.view].forEach((k) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = METRIC[k].label; b.setAttribute('aria-pressed', state.shown.includes(k) ? 'true' : 'false');
+    b.onclick = () => { state.shown = state.shown.includes(k) ? state.shown.filter((x) => x !== k) : [...state.shown, k]; chipsInit(); drawChart(); draw(); }; box.appendChild(b); });
+}
+const chart = $('chart'), CW = 640, CH = 220, PL = 38, PR = 10, PT = 12, PB = 26;
+function drawChart() {
+  const n = state.frames.length, ks = state.shown;
+  let lo = Infinity, hi = -Infinity; ks.forEach((k) => series(k).forEach((v) => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  if (!isFinite(lo)) { lo = 0; hi = 90; } lo = Math.floor((lo - 5) / 10) * 10; hi = Math.ceil((hi + 5) / 10) * 10; if (hi - lo < 20) hi = lo + 20;
+  state.cy = { lo, hi };
+  const X = (i) => PL + (CW - PL - PR) * i / Math.max(1, n - 1), Y = (v) => PT + (CH - PT - PB) * (1 - (v - lo) / (hi - lo));
+  let s = '';
+  for (let v = lo; v <= hi; v += (hi - lo > 100 ? 30 : 10)) s += `<line x1="${PL}" x2="${CW - PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#d9e1ea"/><text x="${PL - 6}" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="#566474">${v}°</text>`;
+  const secs = Math.floor(state.dur); for (let t = 0; t <= secs; t++) s += `<text x="${X(t * FPS)}" y="${CH - 8}" font-size="11" text-anchor="middle" fill="#566474">${t}s</text>`;
+  ks.forEach((k, ci) => { const sr = series(k); let d = '', pen = false; sr.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+    s += `<path d="${d}" fill="none" stroke="${COLORS[ci % COLORS.length]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    s += `<text x="${PL + 6 + ci * 120}" y="${PT + 10}" font-size="12" font-weight="700" fill="${COLORS[ci % COLORS.length]}">${METRIC[k].label}</text>`; });
+  [...state.auto, ...state.marks].forEach((e) => (s += `<line x1="${X(e.i)}" x2="${X(e.i)}" y1="${PT}" y2="${CH - PB}" stroke="#f2a900" stroke-width="1.5" stroke-dasharray="4 4"/>`));
+  s += `<line id="cur" x1="0" x2="0" y1="${PT}" y2="${CH - PB}" stroke="#101820" stroke-width="1.5"/>`;
+  chart.innerHTML = s; chartCursor();
+}
+function chartCursor() { const c = chart.querySelector('#cur'); if (!c) return; const n = state.frames.length, x = PL + (CW - PL - PR) * state.idx / Math.max(1, n - 1); c.setAttribute('x1', x); c.setAttribute('x2', x); }
+function chartPick(e) { const r = chart.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * CW; const i = Math.round((x - PL) / (CW - PL - PR) * (state.frames.length - 1)); stop(); go(i); }
+chart.addEventListener('pointerdown', (e) => { chartPick(e); chart.setPointerCapture(e.pointerId); });
+chart.addEventListener('pointermove', (e) => { if (e.buttons) chartPick(e); });
+$('mark').onclick = () => { const n = state.marks.length + 1; state.marks.push({ i: state.idx, label: `Moment ${n}` }); renderEvents(); drawChart(); };
+function summary(i) { const f = state.frames[i], ks = PRESET[state.move][state.view].slice(0, 3); return ks.map((k) => (f.m && isFinite(f.m[k]) ? `${METRIC[k].label} ${Math.round(f.m[k])}°` : '')).filter(Boolean).join(' · '); }
+function renderEvents() {
+  const box = $('events'); box.innerHTML = '';
+  const all = [...state.auto, ...state.marks];
+  if (!all.length) box.innerHTML = '<p class="note">No moments yet. Pause on a frame and tap “Mark this frame”.</p>';
+  all.forEach((e) => { const d = document.createElement('div'); d.className = 'ev';
+    d.innerHTML = `<div><b>${e.label}</b> <span>· ${state.frames[e.i].t.toFixed(2)} s</span><br><span>${summary(e.i)}</span></div><div style="display:flex;gap:4px"><button type="button">Go</button>${e.auto ? '' : '<button type="button" class="x" aria-label="Remove">✕</button>'}</div>`;
+    d.querySelector('button').onclick = () => { stop(); go(e.i); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    const x = d.querySelector('.x'); if (x) x.onclick = () => { state.marks = state.marks.filter((m) => m !== e); renderEvents(); drawChart(); };
+    box.appendChild(d); });
+}
+
+// ---------- exports ----------
+const LOGO = new Image(); LOGO.src = '/brand/asparc-logo.jpg';
+function fname(ext) { const d = new Date().toISOString().slice(0, 10); return `ASPARC-${(state.client || 'client').replace(/[^\w-]+/g, '-')}-${state.move}-${d}.${ext}`; }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+async function share(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  download(blob, name);
+}
+function composeFrame(c, W, H, i) {
+  const f = state.frames[i];
+  c.fillStyle = '#0b2f63'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#fff'; c.font = `800 ${W * .052}px "Barlow Condensed","Arial Narrow",sans-serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  if (LOGO.complete && LOGO.naturalWidth) { const lh = W * .07; c.drawImage(LOGO, W * .04, W * .035, lh * LOGO.naturalWidth / LOGO.naturalHeight, lh); }
+  c.textAlign = 'right'; c.fillText((PRESET[state.move].name).toUpperCase(), W * .96, W * .085);
+  c.font = `600 ${W * .026}px Barlow,system-ui,sans-serif`; c.fillStyle = '#a9cbe8';
+  c.fillText([state.client, new Date().toLocaleDateString('en-AU'), (state.view === 'side' ? 'Side-on' : 'Front-on'), f.t.toFixed(2) + ' s'].filter(Boolean).join(' · '), W * .96, W * .125);
+  const top = W * .16, boxH = H - top - W * .3, ar = state.W / state.H; let dw = W * .92, dh = dw / ar; if (dh > boxH) { dh = boxH; dw = dh * ar; }
+  const dx = (W - dw) / 2, dy = top;
+  if (state.mode === 'fig') { const tmp = document.createElement('canvas'); tmp.width = state.W; tmp.height = state.H; const pi = state.idx; state.idx = i; drawFig(f.p, tmp.getContext('2d'), state.W, state.H); state.idx = pi; c.drawImage(tmp, dx, dy, dw, dh); }
+  else { c.drawImage(vid, dx, dy, dw, dh); if (state.mode === 'both' && f.p) { const tmp = document.createElement('canvas'); tmp.width = state.W; tmp.height = state.H; const pi = state.idx; state.idx = i; drawSkeleton(tmp.getContext('2d'), f.p, state.W, true); state.idx = pi; c.drawImage(tmp, dx, dy, dw, dh); } }
+  const ks = PRESET[state.move][state.view].slice(0, 4), cw = (W * .92 - (ks.length - 1) * W * .02) / ks.length, cy = H - W * .26;
+  ks.forEach((k, j) => { const x = W * .04 + j * (cw + W * .02), v = f.m ? f.m[k] : NaN, q = f.q ? f.q[k] ?? 0 : 0;
+    c.fillStyle = '#fff'; c.fillRect(x, cy, cw, W * .17); c.fillStyle = METRIC[k].screen ? '#f2a900' : '#14519c'; c.fillRect(x, cy, cw, W * .012);
+    c.textAlign = 'left'; c.fillStyle = '#566474'; c.font = `600 ${W * .022}px Barlow,system-ui,sans-serif`; c.fillText(METRIC[k].label.toUpperCase(), x + W * .018, cy + W * .055);
+    c.fillStyle = '#101820'; c.font = `800 ${W * .065}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText(isFinite(v) && q >= .3 ? Math.round(v) + '°' : '–', x + W * .018, cy + W * .125);
+    c.fillStyle = '#566474'; c.font = `500 ${W * .018}px Barlow,system-ui,sans-serif`; c.fillText(METRIC[k].note, x + W * .018, cy + W * .155); });
+  c.fillStyle = '#a9cbe8'; c.font = `500 ${W * .018}px Barlow,system-ui,sans-serif`; c.textAlign = 'left';
+  c.fillText('2D estimate from one camera (AI pose estimation).', W * .04, H - W * .062);
+  c.fillText(state.view === 'front' ? 'Front-on angles are a screening aid.' : 'Most reliable for near-side knee, hip and trunk.', W * .04, H - W * .035);
+  c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = `800 ${W * .03}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText('asparc.com.au', W * .96, H - W * .035);
+}
+$('saveImg').onclick = async () => { stop(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await seek(state.frames[state.idx].t); composeFrame(c.getContext('2d'), 1080, 1350, state.idx); c.toBlob((b) => share(b, fname('png')), 'image/png'); };
+$('saveCsv').onclick = () => {
+  const ks = PRESET[state.move][state.view];
+  const rows = [['time_s', ...ks.map((k) => `${k}_deg`), ...ks.map((k) => `${k}_confidence`)].join(',')];
+  state.frames.forEach((f) => rows.push([f.t.toFixed(3), ...ks.map((k) => (f.m && isFinite(f.m[k]) ? f.m[k].toFixed(1) : '')), ...ks.map((k) => (f.q && f.q[k] != null ? f.q[k].toFixed(2) : ''))].join(',')));
+  share(new Blob([rows.join('\n')], { type: 'text/csv' }), fname('csv'));
+};
+$('saveClip').onclick = async () => {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { $('exportNote').textContent = "This browser can't record a replay. Use Save image instead, or try Chrome or Safari."; return; }
+  stop(); const btn = $('saveClip'); btn.disabled = true; const old = btn.textContent;
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const ctx = c.getContext('2d');
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; const type = types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined); const chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise((r) => (rec.onstop = r));
+  rec.start(250);
+  const slow = Math.round(1 / state.speed);
+  for (let i = 0; i < state.frames.length; i++) {
+    if (state.mode !== 'fig') await seek(state.frames[i].t);
+    for (let k = 0; k < slow; k++) { composeFrame(ctx, 1080, 1350, i); await new Promise((r) => setTimeout(r, 1000 / 30)); }
+    if (i % 5 === 0) btn.textContent = `Recording ${Math.round(i / state.frames.length * 100)}%`;
+  }
+  rec.stop(); await done; btn.disabled = false; btn.textContent = old;
+  const mt = (rec.mimeType || type || 'video/webm').split(';')[0];
+  share(new Blob(chunks, { type: mt }), fname(mt.includes('mp4') ? 'mp4' : 'webm'));
+  go(state.idx);
+};
+window.__mv = { state, start, compute };
+</script>
+</body>
+</html>
