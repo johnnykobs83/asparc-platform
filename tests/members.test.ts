@@ -146,7 +146,7 @@ describe('members: pages and downloads need a sign-in and the right access', () 
     const d = await downloadGET(req('/members/download/x', { cookie }), fileCtx(DOWNLOADS[1].file));
     assert.equal(d.status, 200);
     assert.equal(d.headers.get('content-type'), 'application/pdf');
-    assert.match(d.headers.get('content-disposition') ?? '', /^attachment; filename="ASPARC-01-warm-up-A3\.pdf"$/);
+    assert.match(d.headers.get('content-disposition') ?? '', /^attachment; filename="ASPARC-01-pre-activation-A3\.pdf"$/);
     assert.equal(Buffer.from(await d.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
   });
 
