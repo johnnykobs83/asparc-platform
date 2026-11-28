@@ -59,6 +59,7 @@ export const MemberInput = z
     access_hub: z.boolean().default(true),
     access_warmup: z.boolean().default(true),
     access_downloads: z.boolean().default(true),
+    access_biomech: z.boolean().default(true),
     notes: opt(1000),
   })
   .superRefine((v, ctx) => {
@@ -77,6 +78,7 @@ export const MemberPatch = z
     access_hub: z.boolean(),
     access_warmup: z.boolean(),
     access_downloads: z.boolean(),
+    access_biomech: z.boolean(),
     active: z.boolean(),
     notes: opt(1000),
   })

@@ -16,6 +16,7 @@ interface Member {
   access_hub: boolean;
   access_warmup: boolean;
   access_downloads: boolean;
+  access_biomech: boolean;
   active: boolean;
   password_set_at: string | null;
   invite_expires_at: string | null;
@@ -27,7 +28,7 @@ interface Member {
   created_at: string;
   state: State;
 }
-interface Download { file: string; kind: 'poster' | 'social' | 'pack'; label: string; topic: number | null }
+interface Download { file: string; kind: 'poster' | 'social' | 'pack' | 'video' | 'captions'; label: string; topic: number | null }
 interface Data {
   ready: boolean;
   members: Member[];
@@ -43,9 +44,10 @@ const STATE: Record<State, [string, 'green' | 'blue' | 'amber' | 'neutral']> = {
   link_expired: ['Invite expired', 'amber'],
   switched_off: ['Switched off', 'neutral'],
 };
-const ACCESS: [keyof Pick<Member, 'access_hub' | 'access_warmup' | 'access_downloads'>, string][] = [
+const ACCESS: [keyof Pick<Member, 'access_hub' | 'access_warmup' | 'access_biomech' | 'access_downloads'>, string][] = [
   ['access_hub', 'Hub'],
   ['access_warmup', 'Warm-Up'],
+  ['access_biomech', 'Biomechanics'],
   ['access_downloads', 'Downloads'],
 ];
 
@@ -257,6 +259,7 @@ function Fields({ m, errors }: { m?: Member; errors: Record<string, string> }) {
         <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" name="access_hub" defaultChecked={m?.access_hub ?? true} /> Training &amp; Health Hub</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="access_warmup" defaultChecked={m?.access_warmup ?? true} /> ASPARC Warm-Up</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="access_biomech" defaultChecked={m?.access_biomech ?? true} /> Biomechanics Lab + videos</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="access_downloads" defaultChecked={m?.access_downloads ?? true} /> Poster downloads</label>
         </div>
       </fieldset>
@@ -282,6 +285,7 @@ function readFields(form: HTMLFormElement) {
     access_hub: fd.get('access_hub') === 'on',
     access_warmup: fd.get('access_warmup') === 'on',
     access_downloads: fd.get('access_downloads') === 'on',
+    access_biomech: fd.get('access_biomech') === 'on',
     notes: s('notes') || null,
   };
 }
@@ -443,13 +447,15 @@ function MemberDetail({
 function ResourcesPanel({ d }: { d: Data }) {
   const pack = d.downloads.find((x) => x.kind === 'pack');
   const topics = d.downloads.filter((x) => x.kind === 'poster');
+  const videos = d.downloads.filter((x) => x.kind === 'video');
+  const captions = d.downloads.find((x) => x.kind === 'captions');
   const href = (file: string, inline = false) => `/members/download/${encodeURIComponent(file)}${inline ? '?view=1' : ''}`;
   return (
     <Panel
       title="Resources"
       actions={pack ? <a href={href(pack.file)} className="text-sm font-semibold text-royal hover:underline">Download all posters</a> : undefined}
     >
-      <p className="mb-4 text-sm text-muted">What members see. Open a page to preview it as staff, or download posters and social images for your own clubs and socials.</p>
+      <p className="mb-4 text-sm text-muted">What members see. Open a page to preview it as staff, or download posters, social images and videos for your own clubs and socials.</p>
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         {d.pages.map((p) => (
           <a key={p.slug} href={`/members/${p.slug}`} target="_blank" rel="noopener" className="rounded-lg border border-line p-4 hover:border-royal">
@@ -458,6 +464,29 @@ function ResourcesPanel({ d }: { d: Data }) {
           </a>
         ))}
       </div>
+      {videos.length > 0 && (
+        <div className="mb-6 rounded-lg border border-line p-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="font-semibold">Biomechanics Lab · social media videos</h3>
+              <p className="text-xs text-muted">Vertical 9:16 MP4s (about 25 s, silent) for Reels, TikTok, Stories, Shorts and LinkedIn. Add audio in the app.</p>
+            </div>
+            {captions && <a href={href(captions.file)} className="text-sm font-semibold text-royal hover:underline">Post captions + sources</a>}
+          </div>
+          <ul className="divide-y divide-line text-sm">
+            {videos.map((v) => (
+              <li key={v.file} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{String(v.topic).padStart(2, '0')} · {v.label.replace(' video (9:16 MP4)', '')}</span>
+                <span className="flex gap-4 font-semibold">
+                  <a href={href(v.file, true)} target="_blank" rel="noopener" className="text-muted hover:underline">Watch</a>
+                  <a href={href(v.file)} className="text-royal hover:underline">Download MP4</a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <h3 className="mb-1 font-semibold">Training &amp; Health posters</h3>
       <ul className="divide-y divide-line text-sm">
         {topics.map((t) => {
           const social = d.downloads.find((x) => x.kind === 'social' && x.topic === t.topic);

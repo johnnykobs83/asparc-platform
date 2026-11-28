@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Section } from '@/components/site/ui';
-import { DOWNLOADS, MEMBER_PAGES, PACK_FILE, TOPICS, downloadHref } from '@/lib/members/catalog';
+import { CAPTIONS_FILE, DOWNLOADS, MEMBER_PAGES, PACK_FILE, TOPICS, VIDEOS, downloadHref } from '@/lib/members/catalog';
 import { memberFromCookie } from '@/lib/members/service';
 import { MEMBER_COOKIE } from '@/lib/members/session';
 
@@ -30,7 +30,7 @@ export default async function MembersHome() {
             <h1 className="text-balance text-4xl uppercase leading-[0.95] sm:text-6xl">Welcome, <span className="text-sky">{first}</span></h1>
             <p className="mt-4 max-w-xl text-lg text-white/75">
               {member.is_guardian && member.athlete_name ? `Resources for ${member.athlete_name}. ` : ''}
-              Training and health guidance, the ASPARC Warm-Up and posters for your club.
+              Training and health guidance, the ASPARC Warm-Up, the Biomechanics Lab, and posters and videos for your club.
             </p>
           </div>
           <form method="post" action="/api/members/logout">
@@ -41,7 +41,7 @@ export default async function MembersHome() {
 
       <Section tone="mist">
         {pages.length > 0 && (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {pages.map((p) => (
               <a key={p.slug} href={`/members/${p.slug}`} className="group card relative flex flex-col overflow-hidden p-7 transition hover:-translate-y-1 hover:border-royal">
                 <h2 className="text-3xl uppercase leading-tight">{p.title}</h2>
@@ -52,8 +52,37 @@ export default async function MembersHome() {
           </div>
         )}
 
-        {member.access_downloads && (
+        {member.access_biomech && (
           <div className={pages.length ? 'mt-14' : ''}>
+            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="eyebrow mb-2 text-royal">Biomechanics Lab</p>
+                <h2 className="text-3xl uppercase leading-tight sm:text-4xl">Videos for social media</h2>
+                <p className="mt-2 max-w-2xl text-muted">Vertical 9:16 videos, about 25 seconds, for Reels, TikTok, Stories, Shorts and LinkedIn. They&apos;re silent so you can add audio in the app. The caption sheet has ready-to-paste text with the research sources.</p>
+              </div>
+              <a href={downloadHref(DOWNLOADS.find((d) => d.file === CAPTIONS_FILE)!)} className="btn-primary shrink-0">Post captions</a>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {VIDEOS.map((v) => {
+                const file = DOWNLOADS.find((d) => d.kind === 'video' && d.topic === v.n)!;
+                return (
+                  <li key={v.slug} className="rounded-xl border border-line bg-white p-5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted">{String(v.n).padStart(2, '0')} · Video</p>
+                    <p className="mt-1 font-display text-xl font-bold uppercase">{v.title}</p>
+                    <p className="mt-1 text-sm text-muted">{v.hook}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+                      <a className="text-royal hover:underline" href={downloadHref(file)}>Download MP4</a>
+                      <a className="text-muted hover:underline" href={downloadHref(file, true)} target="_blank" rel="noopener">Watch</a>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {member.access_downloads && (
+          <div className={pages.length || member.access_biomech ? 'mt-14' : ''}>
             <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="eyebrow mb-2 text-royal">Downloads</p>
@@ -82,7 +111,7 @@ export default async function MembersHome() {
           </div>
         )}
 
-        {pages.length === 0 && !member.access_downloads && (
+        {pages.length === 0 && !member.access_downloads && !member.access_biomech && (
           <p className="rounded-xl border border-line bg-white p-6 text-muted">Your account doesn&apos;t include any resources yet. Contact ASPARC and we&apos;ll set it up.</p>
         )}
 

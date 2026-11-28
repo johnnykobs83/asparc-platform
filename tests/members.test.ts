@@ -9,6 +9,7 @@ import { POST as setPwPOST } from '../app/api/members/set-password/route';
 import { POST as forgotPOST } from '../app/api/members/forgot/route';
 import { GET as hubGET } from '../app/(site)/members/training-health/route';
 import { GET as warmupGET } from '../app/(site)/members/warm-up/route';
+import { GET as biomechGET } from '../app/(site)/members/biomechanics/route';
 import { GET as downloadGET } from '../app/(site)/members/download/[file]/route';
 import { GET as meGET } from '../app/api/auth/me/route';
 import { middleware } from '../middleware';
@@ -167,6 +168,26 @@ describe('members: pages and downloads need a sign-in and the right access', () 
     assert.equal((await warmupGET(req('/members/warm-up', { cookie }))).status, 403);
     assert.equal((await hubGET(req('/members/training-health', { cookie }))).status, 200);
     assert.equal((await downloadGET(req('/members/download/x', { cookie }), fileCtx(DOWNLOADS[0].file))).status, 403);
+  });
+
+  it('the Biomechanics Lab page and its videos follow the biomechanics switch', async () => {
+    const video = DOWNLOADS.find((d) => d.kind === 'video')!;
+    const captions = DOWNLOADS.find((d) => d.kind === 'captions')!;
+    const on = await activate({ email: 'on@example.com' });
+    const r = await biomechGET(req('/members/biomechanics', { cookie: on.cookie }));
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.ok(html.includes('Biomechanics') && html.includes('data-lab="sprint"') && html.includes('href="/members/training-health"') && !html.includes('claude.ai'));
+    const v = await downloadGET(req('/members/download/x?view=1', { cookie: on.cookie }), fileCtx(video.file));
+    assert.equal(v.status, 200);
+    assert.equal(v.headers.get('content-type'), 'video/mp4');
+    assert.match(v.headers.get('content-disposition') ?? '', /^inline; filename="ASPARC-Biomech-01-sprinting\.mp4"$/);
+    assert.ok(Number(v.headers.get('content-length')) < 4_000_000, 'each video stays under the 4.5 MB serverless response limit');
+    assert.equal((await downloadGET(req('/members/download/x', { cookie: on.cookie }), fileCtx(captions.file))).headers.get('content-type'), 'text/plain; charset=utf-8');
+    const off = await activate({ email: 'off@example.com', access_biomech: false });
+    assert.equal((await biomechGET(req('/members/biomechanics', { cookie: off.cookie }))).status, 403);
+    assert.equal((await downloadGET(req('/members/download/x', { cookie: off.cookie }), fileCtx(video.file))).status, 403);
+    assert.equal((await downloadGET(req('/members/download/x', { cookie: off.cookie }), fileCtx(DOWNLOADS[1].file))).status, 200, 'posters still follow the downloads switch');
   });
 
   it('staff can preview pages and downloads from the dashboard', async () => {

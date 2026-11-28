@@ -645,6 +645,7 @@ export interface Member {
   access_hub: boolean;
   access_warmup: boolean;
   access_downloads: boolean;
+  access_biomech: boolean;
   /** Switched off by staff = no access, effective immediately. */
   active: boolean;
   password_hash: string | null;

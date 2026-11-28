@@ -3,7 +3,7 @@
  * site can both import it. The files themselves live in /members-content,
  * outside /public, and are only served after a sign-in check.
  */
-export type AccessKey = 'access_hub' | 'access_warmup' | 'access_downloads';
+export type AccessKey = 'access_hub' | 'access_warmup' | 'access_biomech' | 'access_downloads';
 
 export const MEMBER_PAGES = [
   {
@@ -19,6 +19,13 @@ export const MEMBER_PAGES = [
     file: 'warm-up.html',
     access: 'access_warmup' as AccessKey,
     blurb: 'The Perform+ based warm-up: a phase planner by session and age group, and an on-pitch run-through.',
+  },
+  {
+    slug: 'biomechanics',
+    title: 'Biomechanics Lab',
+    file: 'biomechanics.html',
+    access: 'access_biomech' as AccessKey,
+    blurb: 'Animated, slow-motion models of sprinting, cutting and landing, the squat and hinge, and kicking and jumping: good vs faulty technique, the research, cues and quizzes.',
   },
 ] as const;
 
@@ -43,15 +50,28 @@ export const TOPICS = [
 
 export interface DownloadFile {
   file: string;
-  kind: 'poster' | 'social' | 'pack';
+  kind: 'poster' | 'social' | 'pack' | 'video' | 'captions';
   label: string;
   topic: number | null;
-  type: 'application/pdf' | 'image/png';
+  type: 'application/pdf' | 'image/png' | 'video/mp4' | 'text/plain; charset=utf-8';
+  /** Which access switch unlocks it (posters and socials: access_downloads). */
+  access?: AccessKey;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const PACK_FILE = 'ASPARC-Training-Health-Poster-Pack-A3.pdf';
+
+/** Biomechanics Lab social media videos: 1080 × 1920 (9:16), about 25 s, silent. */
+export const VIDEOS = [
+  { n: 1, slug: 'sprinting', title: 'Sprinting', hook: 'Stop reaching. Start pushing.' },
+  { n: 2, slug: 'cutting', title: 'Cutting (ACL)', hook: "Most ACL injuries aren't from tackles." },
+  { n: 3, slug: 'landing', title: 'Landing', hook: 'Land like a cat, not a plank.' },
+  { n: 4, slug: 'squat', title: 'The Squat', hook: '"Never let your knees pass your toes"? Myth.' },
+  { n: 5, slug: 'kicking', title: 'Kicking', hook: 'Kick harder by swinging harder? Not quite.' },
+] as const;
+
+export const CAPTIONS_FILE = 'ASPARC-Biomech-captions.txt';
 
 export const DOWNLOADS: DownloadFile[] = [
   { file: PACK_FILE, kind: 'pack', label: 'All 14 posters (A3 PDF)', topic: null, type: 'application/pdf' },
@@ -59,6 +79,8 @@ export const DOWNLOADS: DownloadFile[] = [
     { file: `ASPARC-${pad(t.n)}-${t.slug}-A3.pdf`, kind: 'poster', label: `${t.title} poster (A3 PDF)`, topic: t.n, type: 'application/pdf' },
     { file: `ASPARC-${pad(t.n)}-${t.slug}-social.png`, kind: 'social', label: `${t.title} social image (1080 × 1350)`, topic: t.n, type: 'image/png' },
   ]),
+  ...VIDEOS.map((v): DownloadFile => ({ file: `ASPARC-Biomech-${pad(v.n)}-${v.slug}.mp4`, kind: 'video', label: `${v.title} video (9:16 MP4)`, topic: v.n, type: 'video/mp4', access: 'access_biomech' })),
+  { file: CAPTIONS_FILE, kind: 'captions', label: 'Post captions, sources and hashtags (text)', topic: null, type: 'text/plain; charset=utf-8', access: 'access_biomech' },
 ];
 
 /** Only names on this list can ever be served. */

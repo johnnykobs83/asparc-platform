@@ -13,6 +13,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/members/training-health': ['./members-content/*.html'],
     '/members/warm-up': ['./members-content/*.html'],
+    '/members/biomechanics': ['./members-content/*.html'],
     '/members/download/**': ['./members-content/downloads/*'],
   },
   reactStrictMode: true,
