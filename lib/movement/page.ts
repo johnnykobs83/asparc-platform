@@ -17,6 +17,10 @@ function ring(score: number | null, band: Rubric['band']): string {
   return `<svg viewBox="0 0 130 130" width="130" height="130" role="img" aria-label="Movement rating ${score ?? 'not rated'} out of 100"><circle cx="65" cy="65" r="52" fill="none" stroke="#e3eaf2" stroke-width="12"/><circle cx="65" cy="65" r="52" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 65 65)"/><text x="65" y="66" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="40" fill="#101820">${score ?? '–'}</text><text x="65" y="88" text-anchor="middle" font-family="Barlow,Arial,sans-serif" font-weight="600" font-size="12" fill="#566474">out of 100</text></svg>`;
 }
 
+function metricBlock(m: NonNullable<Rubric['headline_metric']>): string {
+  return `<div style="min-width:130px;text-align:center;background:#eef3f9;border-radius:16px;padding:14px 12px"><div style="font:800 2.6rem/1 'Barlow Condensed','Arial Narrow',sans-serif;color:#14519c">${m.value}<span style="font-size:1.1rem"> ${esc(m.unit)}</span></div><div class="muted" style="margin-top:4px">${esc(m.label)}</div></div>`;
+}
+
 /** The athlete's private report page (opened from their email link). Self-contained HTML. */
 export function reportPage(d: Data, token: string): string {
   const { a, rubric: rb, narrative: nr } = d;
@@ -65,11 +69,13 @@ footer{text-align:center;color:#566474;font-size:.82rem;padding:10px 16px 30px}
 </style></head><body>
 <header class="top"><div class="in"><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>${esc(rb.name)} analysis</h1><p>${esc(a.athlete_name)} · ${esc(date)} · ${a.view === 'side' ? 'Side-on' : 'Front-on'} view</p></div></header>
 <main>
-<section class="card score">${ring(rb.score, rb.band)}<div style="flex:1;min-width:220px"><span class="band" style="background:${BAND_COLOUR[rb.band]}">${esc(rb.band)}</span><h3>${esc(nr.headline)}</h3><p style="margin:0">${esc(nr.summary)}</p></div></section>
+<section class="card score">${rb.score == null && rb.headline_metric ? metricBlock(rb.headline_metric) : ring(rb.score, rb.band)}<div style="flex:1;min-width:220px">${rb.score == null && rb.headline_metric ? '' : `<span class="band" style="background:${BAND_COLOUR[rb.band]}">${esc(rb.band)}</span>`}<h3>${esc(nr.headline)}</h3><p style="margin:0">${esc(nr.summary)}</p></div></section>
+${(rb.results ?? []).length ? `<section class="card"><h2>Your results</h2><table>${rb.results.map((r) => `<tr><td><b>${esc(r.label)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</td><td style="text-align:right;font-weight:700;white-space:nowrap">${esc(r.value)}</td></tr>`).join('')}</table></section>` : ''}
+${d.history.length ? `<section class="card"><h2>Your progress</h2><table>${[...d.history, { date: a.created_at, score: a.score, band: a.band, metric: rb.headline_metric ? `${rb.headline_metric.value}${rb.headline_metric.unit ? ' ' + rb.headline_metric.unit : ''}` : null, metric_label: rb.headline_metric?.label ?? null, now: true }].map((h) => `<tr><td>${esc(new Date(h.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Melbourne' }))}${'now' in h ? ' <b>(this test)</b>' : ''}</td><td style="text-align:right">${h.metric ? esc(h.metric) : h.score == null ? '–' : `${h.score}/100`}</td></tr>`).join('')}</table></section>` : ''}
 ${media ? `<section class="card"><h2>Your movement</h2>${media}<p class="muted" style="margin:8px 0 0">Slow-motion replay with your joint angles.</p></section>` : ''}
 <section class="card"><h2>What you do well</h2>${list(nr.strengths, 'good')}</section>
 <section class="card"><h2>What to work on</h2>${list(nr.improvements.length ? nr.improvements : rb.cons, 'work')}</section>
-<section class="card"><h2>Your measurements</h2><table>${findings || '<tr><td>No rating for this view.</td></tr>'}</table></section>
+${findings ? `<section class="card"><h2>Your technique</h2><table>${findings}</table></section>` : ''}
 <section class="card"><h2>Why it matters: the research</h2><ul>${why}${research}</ul></section>
 ${rb.program.length ? `<section class="card" id="program"><h2>Your 4-week program</h2>${program}
 <div id="optbox">${opted ? '<p class="ok">You’re opted in. ASPARC will be in touch to help you get started.</p>' : '<button class="btn" data-choice="program">Opt in to my program</button>'}

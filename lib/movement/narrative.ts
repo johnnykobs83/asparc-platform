@@ -14,29 +14,33 @@ export interface Narrative {
 /** Plain-language fallback built straight from the rubric (used when AI is off or fails). */
 export function rubricNarrative(rb: Rubric, firstName: string): Narrative {
   const who = firstName || 'You';
-  const headline = rb.score == null ? `${rb.name}: movement review` : `${rb.name}: ${rb.band} (${rb.score}/100)`;
+  const hm = rb.headline_metric;
+  const headline = rb.score == null ? (hm ? `${rb.name}: ${hm.label.toLowerCase()} ${hm.value}${hm.unit ? ' ' + hm.unit : ''}` : `${rb.name}: movement review`) : `${rb.name}: ${rb.band} (${rb.score}/100)`;
   const top = rb.cons[0];
   const summary =
     rb.score == null
-      ? `${who === 'You' ? 'Your' : `${who}'s`} movement was measured, but this view doesn't have a rating yet. The angles and video are below.`
+      ? hm
+        ? `${who === 'You' ? 'Your' : `${who}'s`} ${hm.label.toLowerCase()} was ${hm.value}${hm.unit ? ' ' + hm.unit : ''}. Your results are below; we track them against your next test.`
+        : `${who === 'You' ? 'Your' : `${who}'s`} movement was measured, but this view doesn't have a rating yet. The angles and video are below.`
       : `${rb.pros.length ? `${who === 'You' ? 'You' : who} showed ${rb.pros.length} clear strength${rb.pros.length > 1 ? 's' : ''}. ` : ''}${top ? `The main thing to work on: ${top.charAt(0).toLowerCase()}${top.slice(1)}` : 'No major issues showed up in this movement.'}`;
   return { headline, summary, strengths: rb.pros.slice(0, 4), improvements: rb.cons.slice(0, 4), source: 'rubric' };
 }
 
 const SYSTEM = `You are an ASPARC sports scientist writing a short movement report for an athlete (they may be a teenager).
-Use ONLY the findings provided. Do not add new measurements, diagnoses, injury predictions, percentages or research claims.
+Use ONLY the results and findings provided (results are performance measures with no rating; findings are rated technique criteria). Do not add new measurements, comparisons to norms, diagnoses, injury predictions, percentages or research claims.
 Australian English, warm and direct, short sentences, no jargon without a plain explanation.
 Return JSON: {"headline": string (max 70 chars), "summary": string (2-3 sentences), "strengths": string[] (1-4 items, one sentence each), "improvements": string[] (0-4 items, one sentence each, each with a practical cue)}.`;
 
 /** AI-written commentary, grounded in the rubric. Falls back to the rubric wording. */
 export async function writeNarrative(rb: Rubric, firstName: string): Promise<Narrative> {
   const fallback = rubricNarrative(rb, firstName);
-  if (!isOpenAIConfigured() || rb.score == null) return fallback;
+  if (!isOpenAIConfigured() || (rb.score == null && !(rb.results ?? []).length)) return fallback;
   const facts = {
     athlete_first_name: firstName || null,
     movement: rb.name,
     score: rb.score,
     band: rb.band,
+    results: (rb.results ?? []).filter((r) => r.label !== 'Timing precision').map((r) => ({ measure: r.label, value: r.value, detail: r.note ?? null })),
     findings: rb.findings.filter((f) => f.status !== 'na').map((f) => ({ criterion: f.label, measured: f.value, target: f.target, result: f.status, if_good: f.strength, if_not: f.improve, why: f.why })),
   };
   try {

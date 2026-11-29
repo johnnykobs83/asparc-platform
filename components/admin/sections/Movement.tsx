@@ -5,7 +5,7 @@ import { api, fmtDate, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorNote, KV, Loading, Notice, PageHeader, Panel, useToast, type Column } from '../ui';
 
 const TOOL = '/admin/tools/movement';
-const NAMES: Record<string, string> = { squat: 'Squat / lunge', run: 'Running', land: 'Landing', slsq: 'Single-leg squat', hinge: 'Hip hinge', custom: 'Movement' };
+const NAMES: Record<string, string> = { squat: 'Squat / lunge', run: 'Running', land: 'Landing', slsq: 'Single-leg squat', hinge: 'Hip hinge', jump: 'Vertical jump', djump: 'Drop jump', sprint: 'Sprint test', posture: 'Posture', custom: 'Movement' };
 const BAND_TONE: Record<string, 'green' | 'blue' | 'amber' | 'red' | 'neutral'> = { Excellent: 'green', Good: 'blue', Fair: 'amber', 'Needs work': 'red', 'Not rated': 'neutral' };
 
 export interface Analysis {
@@ -28,8 +28,15 @@ export interface Analysis {
   share_expires_at: string | null;
   link: string | null;
   link_expired: boolean;
+  rubric?: { headline_metric?: { label: string; value: number; unit: string } | null };
   created_by: string | null;
   created_at: string;
+}
+
+export function Rating({ a }: { a: Analysis }) {
+  const hm = a.rubric?.headline_metric;
+  if (a.score == null && hm) return <Badge tone="blue">{hm.value}{hm.unit ? ` ${hm.unit}` : ''} · {hm.label}</Badge>;
+  return a.score == null ? <Badge>Not rated</Badge> : <Badge tone={BAND_TONE[a.band]}>{a.score} · {a.band}</Badge>;
 }
 
 export function AnalysisStatus({ a }: { a: Analysis }) {
@@ -54,7 +61,7 @@ export function MovementSection({ can }: { can: (p: string) => boolean }) {
     { key: 'date', header: 'Date', render: (a) => fmtDate(a.created_at, false), sortValue: (a) => a.created_at },
     { key: 'athlete', header: 'Athlete', render: (a) => <span><span className="font-medium">{a.athlete_name}</span>{!a.customer_id && <span className="block text-xs text-warn">Not on a client profile</span>}</span>, sortValue: (a) => a.athlete_name.toLowerCase() },
     { key: 'move', header: 'Movement', render: (a) => `${NAMES[a.movement] ?? a.movement} · ${a.view === 'side' ? 'side' : 'front'}` },
-    { key: 'score', header: 'Rating', render: (a) => (a.score == null ? <Badge>Not rated</Badge> : <Badge tone={BAND_TONE[a.band]}>{a.score} · {a.band}</Badge>), sortValue: (a) => a.score ?? -1 },
+    { key: 'score', header: 'Rating', render: (a) => <Rating a={a} />, sortValue: (a) => a.score ?? -1 },
     { key: 'status', header: 'Status', render: (a) => <AnalysisStatus a={a} /> },
   ];
 
@@ -201,7 +208,7 @@ export function ClientMovementPanel({ customerId }: { customerId: string }) {
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <span>
                 <span className="font-medium">{NAMES[a.movement] ?? a.movement}</span> <span className="text-muted">· {fmtDate(a.created_at, false)}</span>
-                <span className="mt-1 flex flex-wrap gap-1">{a.score == null ? <Badge>Not rated</Badge> : <Badge tone={BAND_TONE[a.band]}>{a.score} · {a.band}</Badge>}<AnalysisStatus a={a} /></span>
+                <span className="mt-1 flex flex-wrap gap-1"><Rating a={a} /><AnalysisStatus a={a} /></span>
               </span>
               <span className="flex gap-3 font-semibold">
                 {a.link && !a.link_expired ? <a href={a.link} target="_blank" rel="noopener" className="text-royal hover:underline">Report ↗</a> : <a href="/admin/movement" className="text-muted hover:underline">Manage</a>}

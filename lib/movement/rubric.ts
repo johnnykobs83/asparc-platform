@@ -11,7 +11,7 @@ import { z } from 'zod';
  * targets are ASPARC coaching standards informed by the cited research.
  */
 
-export const MOVEMENTS = ['squat', 'run', 'land', 'slsq', 'hinge', 'custom'] as const;
+export const MOVEMENTS = ['squat', 'run', 'land', 'slsq', 'hinge', 'jump', 'djump', 'sprint', 'custom'] as const;
 export type MovementKey = (typeof MOVEMENTS)[number];
 export const MOVEMENT_NAMES: Record<MovementKey, string> = {
   squat: 'Squat / lunge',
@@ -19,6 +19,9 @@ export const MOVEMENT_NAMES: Record<MovementKey, string> = {
   land: 'Landing / drop jump',
   slsq: 'Single-leg squat',
   hinge: 'Hip hinge (RDL)',
+  jump: 'Vertical jump',
+  djump: 'Drop jump (reactive strength)',
+  sprint: 'Sprint: acceleration and speed',
   custom: 'Movement',
 };
 
@@ -41,6 +44,26 @@ export const MovementSummary = z.object({
     .partial()
     .optional(),
   front: z.object({ maxFppaL: num, maxFppaR: num, maxPelvis: num, maxTrunkSide: num }).partial().optional(),
+  /** Real-time scale: 1 for normal video, 4 or 8 for 120/240 fps slow-motion that plays back slowed. */
+  scale: z.number().min(1).max(16).default(1),
+  jump: z
+    .object({
+      kind: z.enum(['cmj', 'sj', 'dj']).default('cmj'),
+      /** Flight and (drop jump) ground-contact times in real seconds, measured from marked frames. */
+      jumps: z.array(z.object({ flight_s: z.number().min(0.05).max(1.5), contact_s: z.number().min(0.05).max(2).nullable().optional() })).min(1).max(20),
+      landingKnee: num.optional(),
+    })
+    .optional(),
+  sprint: z
+    .object({
+      /** Cone distances in metres, starting at 0, and the real time (s) each was crossed, from the start. */
+      cones: z.array(z.number().min(0).max(200)).min(2).max(12),
+      times: z.array(z.number().min(0).max(60)).min(2).max(12),
+      /** Real time the athlete came to a stop after the last cone (deceleration), if marked. */
+      stop_s: z.number().min(0).max(60).nullable().optional(),
+      body_mass_kg: z.number().min(20).max(200).nullable().optional(),
+    })
+    .optional(),
 });
 export type MovementSummary = z.infer<typeof MovementSummary>;
 
@@ -61,6 +84,12 @@ export const REFS: Record<string, string> = {
   haroy19: 'Harøy J, et al. The Adductor Strengthening Programme prevents groin problems among male football players: a cluster-randomised controlled trial. Br J Sports Med 2019;53(3):145–152.',
   thorborg17: 'Thorborg K, et al. Effect of specific exercise-based football injury prevention programmes on the overall injury rate in football: a systematic review and meta-analysis of the FIFA 11 and 11+ programmes. Br J Sports Med 2017;51:562–571.',
   seitz14: 'Seitz LB, Reyes A, Tran TT, Sáez de Villarreal E, Haff GG. Increases in lower-body strength transfer positively to sprint performance: a systematic review with meta-analysis. Sports Med 2014;44(12):1693–1702.',
+  balsalobre15: 'Balsalobre-Fernández C, Glaister M, Lockey RA. The validity and reliability of an iPhone app for measuring vertical jump performance. J Sports Sci 2015;33(15):1574–1579.',
+  romero17: 'Romero-Franco N, Jiménez-Reyes P, Castaño-Zambudio A, et al. Sprint performance and mechanical outputs computed with an iPhone app: comparison with existing reference methods. Eur J Sport Sci 2017;17(4):386–392.',
+  samozino16: 'Samozino P, Rabita G, Dorel S, et al. A simple method for measuring power, force, velocity properties, and mechanical effectiveness in sprint running. Scand J Med Sci Sports 2016;26(6):648–658.',
+  harper18: 'Harper DJ, Kiely J. Damaging nature of decelerations: do we adequately prepare players? BMJ Open Sport Exerc Med 2018;4(1):e000379.',
+  malone17: 'Malone S, Roe M, Doran DA, Gabbett TJ, Collins K. High chronic training loads and exposure to bouts of maximal velocity running reduce injury risk in elite Gaelic football. J Sci Med Sport 2017;20(3):250–254.',
+  ramirez20: 'Ramirez-Campillo R, Castillo D, Raya-González J, Moran J, Sáez de Villarreal E, Lloyd RS. Effects of plyometric jump training on jump and sprint performance in young male soccer players: a systematic review and meta-analysis. Sports Med 2020;50(12):2125–2143.',
   wade23: 'Wade L, Needham L, Evans M, et al. Examination of 2D frontal and sagittal markerless motion capture: implications for markerless applications. PLoS One 2023.',
 };
 
@@ -84,6 +113,13 @@ export const EXERCISES: Record<string, { name: string; dose: string; cue: string
   a_skip: { name: 'A-march → A-skip', dose: '2 × 20 m', cue: 'Knee up, toe up, strike down and back under the hips.' },
   wicket: { name: 'Wicket runs', dose: '3–4 × 20–30 m', cue: 'Mini hurdles set to stride length; land under the hips.', ref: 'wille14' },
   wall_drive: { name: 'Wall drive', dose: '3 × 5 s each leg', cue: 'Lean from the ankles, push the ground back.', ref: 'morin12' },
+  pogo: { name: 'Pogo jumps', dose: '2 × 10–15, 2× a week', cue: 'Stiff ankles, quick quiet contacts.', ref: 'ramirez20' },
+  cmj_ex: { name: 'Countermovement jump', dose: '3 × 5, full recovery', cue: 'Fast dip, drive hips, knees and ankles together, swing the arms.', ref: 'ramirez20' },
+  hurdle_hops: { name: 'Hurdle hops', dose: '3 × 5', cue: 'Short contacts; land soft, knees over toes.', ref: 'ramirez20' },
+  box_jump: { name: 'Box jump (step down)', dose: '3 × 5', cue: 'Explode up, land softly on the box, step down.', ref: 'ramirez20' },
+  split_squat: { name: 'Rear-foot elevated split squat', dose: '3 × 6 each leg, 2× a week', cue: 'Front knee can travel; hips square.', ref: 'seitz14' },
+  flying: { name: 'Flying 20 m sprints', dose: '3–5 reps, full recovery, weekly', cue: 'Build over 20 m, then hold top speed relaxed.', ref: 'malone17' },
+  decel: { name: 'Acceleration–deceleration drill', dose: '4–6 × (10 m sprint, stop in 3–5 steps)', cue: 'Lower the hips, short steps, stop under control.', ref: 'harper18' },
   side_plank: { name: 'Side plank', dose: '3 × 20–30 s each side', cue: 'Straight line head to heels; brace.' },
 };
 
@@ -273,9 +309,19 @@ function hingeSide(s: MovementSummary): Finding[] {
   ];
 }
 
+export interface Result {
+  label: string;
+  value: string;
+  note?: string;
+}
+
 export interface Rubric {
   movement: MovementKey;
   name: string;
+  /** Measured performance (jump height, sprint speed...). Tracked over time rather than rated. */
+  results: Result[];
+  /** The one number used to track progress on the client's profile. */
+  headline_metric: { label: string; value: number; unit: string } | null;
   score: number | null;
   band: 'Excellent' | 'Good' | 'Fair' | 'Needs work' | 'Not rated';
   findings: Finding[];
@@ -285,6 +331,91 @@ export interface Rubric {
   program: { weeks: string; focus: string; items: { id: string; name: string; dose: string; cue: string; ref?: string }[] }[];
   refs: { key: string; text: string }[];
   limits: string[];
+}
+
+const G = 9.81;
+const f2 = (v: number, d = 2) => v.toFixed(d);
+
+/** Jump height from flight time: h = g·t²/8 (the method used and validated in the My Jump app). */
+export const jumpHeightCm = (flight: number) => (G * flight * flight) / 8 * 100;
+
+function jumpEval(s: MovementSummary): { results: Result[]; findings: Finding[]; headline: Rubric['headline_metric'] } {
+  const j = s.jump!;
+  const hs = j.jumps.map((x) => jumpHeightCm(x.flight_s));
+  const best = Math.max(...hs), mean = hs.reduce((a, b) => a + b, 0) / hs.length;
+  const sd = hs.length > 1 ? Math.sqrt(hs.reduce((a, b) => a + (b - mean) ** 2, 0) / (hs.length - 1)) : 0;
+  const bi = hs.indexOf(best);
+  const results: Result[] = [
+    { label: 'Best jump height', value: `${f2(best, 1)} cm`, note: `flight time ${f2(j.jumps[bi].flight_s, 3)} s` },
+    ...(hs.length > 1 ? [{ label: `Average of ${hs.length} jumps`, value: `${f2(mean, 1)} cm`, note: `consistency (CV) ${f2((sd / mean) * 100, 1)}%` }] : []),
+  ];
+  let headline: Rubric['headline_metric'] = { label: 'Best jump height', value: Math.round(best * 10) / 10, unit: 'cm' };
+  if (j.kind === 'dj') {
+    const rsis = j.jumps.map((x, i) => (x.contact_s ? hs[i] / 100 / x.contact_s : null));
+    const valid = rsis.filter((x): x is number => x != null);
+    if (valid.length) {
+      const bR = Math.max(...valid), k = rsis.indexOf(bR);
+      results.push({ label: 'Best reactive strength index (RSI)', value: f2(bR, 2), note: `${f2(hs[k], 1)} cm ÷ ${f2(j.jumps[k].contact_s!, 3)} s contact` });
+      headline = { label: 'Best RSI', value: Math.round(bR * 100) / 100, unit: '' };
+    }
+  }
+  results.push({ label: 'Timing precision', value: s.scale > 1 ? `slow-motion ×${s.scale} (${30 * s.scale} fps)` : 'normal video (30 fps)', note: s.scale > 1 ? 'Good: slow-motion keeps the flight-time error small.' : 'Film in slow-motion (120–240 fps) for accurate jump heights: at 30 fps each frame is 33 ms.' });
+  const findings: Finding[] = [];
+  if (s.view === 'side' && j.landingKnee != null) findings.push(...landSide({ ...s, side: { peakKnee: j.landingKnee, peakHip: s.side?.peakHip ?? null } }).slice(0, 1));
+  if (s.view === 'front') findings.push(...kneeLine(s, 'landing'));
+  return { results, findings, headline };
+}
+
+/** Mono-exponential sprint model v(t) = vmax(1 − e^(−t/τ)) fitted to split times (Samozino et al. 2016). */
+export function fitSprint(cones: number[], times: number[]): { vmax: number; tau: number; rmse: number } | null {
+  const pts = cones.map((d, i) => [d, times[i]] as const).filter(([d, t]) => d > 0 && t > 0);
+  if (pts.length < 2) return null;
+  const x = (t: number, tau: number) => t + tau * Math.exp(-t / tau) - tau; // position / vmax
+  let best: { vmax: number; tau: number; rmse: number } | null = null;
+  for (let tau = 0.3; tau <= 3; tau += 0.005) {
+    let num = 0, den = 0;
+    for (const [d, t] of pts) { const g = x(t, tau); num += d * g; den += g * g; }
+    const vmax = num / den;
+    const rmse = Math.sqrt(pts.reduce((a, [d, t]) => a + (d - vmax * x(t, tau)) ** 2, 0) / pts.length);
+    if (vmax > 2 && vmax < 13 && (!best || rmse < best.rmse)) best = { vmax, tau, rmse };
+  }
+  return best;
+}
+
+function sprintEval(s: MovementSummary): { results: Result[]; findings: Finding[]; headline: Rubric['headline_metric']; hasDecel: boolean } {
+  const sp = s.sprint!;
+  const pairs = sp.cones.map((d, i) => [d, sp.times[i]] as const).filter(([, t]) => t != null).sort((a, b) => a[0] - b[0]);
+  const results: Result[] = [];
+  for (let i = 1; i < pairs.length; i++) {
+    const [d0, t0] = pairs[i - 1], [d1, t1] = pairs[i];
+    const v = (d1 - d0) / Math.max(0.01, t1 - t0);
+    results.push({ label: `${d0}–${d1} m`, value: `${f2(t1 - t0)} s`, note: `${f2(v, 2)} m/s · ${f2(v * 3.6, 1)} km/h · ${f2(t1)} s total to ${d1} m` });
+  }
+  const segV = pairs.slice(1).map(([d1, t1], i) => (d1 - pairs[i][0]) / Math.max(0.01, t1 - pairs[i][1]));
+  const bestSeg = Math.max(...segV);
+  results.push({ label: 'Fastest section', value: `${f2(bestSeg * 3.6, 1)} km/h`, note: `${f2(bestSeg, 2)} m/s` });
+  let headline: Rubric['headline_metric'] = { label: 'Fastest section', value: Math.round(bestSeg * 3.6 * 10) / 10, unit: 'km/h' };
+  const startsAtZero = pairs[0][0] === 0 && pairs[0][1] === 0;
+  const fit = startsAtZero && pairs.length >= 4 ? fitSprint(pairs.map((p) => p[0]), pairs.map((p) => p[1])) : null;
+  if (fit && fit.rmse < 0.5) {
+    const amax = fit.vmax / fit.tau;
+    results.push({ label: 'Modelled top speed', value: `${f2(fit.vmax * 3.6, 1)} km/h`, note: `${f2(fit.vmax, 2)} m/s (sprint model fitted to your splits)` });
+    results.push({ label: 'Maximum acceleration', value: `${f2(amax, 1)} m/s²`, note: `reaches 90% of top speed in about ${f2(fit.tau * Math.log(10), 1)} s` });
+    if (sp.body_mass_kg) results.push({ label: 'Peak horizontal force (estimate)', value: `${Math.round(amax * sp.body_mass_kg)} N`, note: `${f2(amax, 1)} N/kg × ${sp.body_mass_kg} kg; ignores air resistance` });
+    headline = { label: 'Modelled top speed', value: Math.round(fit.vmax * 3.6 * 10) / 10, unit: 'km/h' };
+  } else {
+    results.push({ label: 'Speed model', value: 'not fitted', note: 'Needs a standing start at 0 m and at least 3 more cones (e.g. 5, 10, 20, 30 m).' });
+  }
+  let hasDecel = false;
+  const [dl, tl] = pairs[pairs.length - 1];
+  if (sp.stop_s != null && sp.stop_s > tl) {
+    const vIn = fit ? fit.vmax * (1 - Math.exp(-tl / fit.tau)) : segV[segV.length - 1];
+    const tStop = sp.stop_s - tl;
+    results.push({ label: 'Deceleration', value: `${f2(vIn / tStop, 1)} m/s²`, note: `from ${f2(vIn * 3.6, 1)} km/h at ${dl} m to a stop in ${f2(tStop, 2)} s (average)` });
+    hasDecel = true;
+  }
+  results.push({ label: 'Timing precision', value: s.scale > 1 ? `slow-motion ×${s.scale} (${30 * s.scale} fps)` : 'normal video (30 fps)', note: 'Mark the frame the hips cross each cone. Film side-on from far enough back to see the cones, phone still.' });
+  return { results, findings: [], headline, hasDecel };
 }
 
 const RESEARCH: Record<MovementKey, { text: string; ref: string }[]> = {
@@ -306,6 +437,21 @@ const RESEARCH: Record<MovementKey, { text: string; ref: string }[]> = {
     { text: 'Hamstrings are most at risk in late swing; Nordics halve hamstring injuries.', ref: 'vandyk19' },
   ],
   hinge: [{ text: 'Nordic-based hamstring strengthening halves hamstring injuries.', ref: 'vandyk19' }],
+  jump: [
+    { text: 'Jump height from video flight time (the My Jump method) agreed closely with a force platform when filmed in slow motion.', ref: 'balsalobre15' },
+    { text: 'Plyometric training improved jumping and sprinting in young players; programmes over 7 weeks gave bigger gains.', ref: 'ramirez20' },
+    { text: 'Stiff landings (less knee bend, more force) were linked to higher ACL injury risk.', ref: 'leppanen17' },
+  ],
+  djump: [
+    { text: 'Jump height from video flight time agreed closely with a force platform when filmed in slow motion.', ref: 'balsalobre15' },
+    { text: 'Plyometric training improved jumping and sprinting in young players.', ref: 'ramirez20' },
+  ],
+  sprint: [
+    { text: 'Split times from slow-motion phone video agreed almost perfectly with timing gates, and the sprint model gave force-velocity results matching a radar.', ref: 'romero17' },
+    { text: 'Speed and acceleration can be modelled from split times alone with a simple validated method.', ref: 'samozino16' },
+    { text: 'Players who touched over 95% of their top speed in training had much lower injury odds.', ref: 'malone17' },
+    { text: 'Decelerations are frequent, intense and mechanically damaging, so they need to be trained, not just accelerations.', ref: 'harper18' },
+  ],
   custom: [],
 };
 
@@ -324,7 +470,11 @@ function pickFindings(s: MovementSummary): Finding[] {
 const POINTS: Record<Status, number> = { good: 2, fair: 1, work: 0, na: 0 };
 
 export function evaluate(s: MovementSummary): Rubric {
-  const findings = pickFindings(s);
+  let results: Result[] = [], headline: Rubric['headline_metric'] = null, decel = false;
+  let findings: Finding[];
+  if ((s.movement === 'jump' || s.movement === 'djump') && s.jump) ({ results, findings, headline } = jumpEval(s));
+  else if (s.movement === 'sprint' && s.sprint) ({ results, findings, headline, hasDecel: decel } = sprintEval(s));
+  else findings = pickFindings(s);
   const rated = findings.filter((f) => f.status !== 'na');
   let score: number | null = rated.length ? Math.round((rated.reduce((a, f) => a + POINTS[f.status], 0) / (rated.length * 2)) * 100) : null;
   // Poor tracking: we still score, but never above "Good", and say so.
@@ -337,14 +487,22 @@ export function evaluate(s: MovementSummary): Rubric {
   const want: string[] = [];
   for (const f of findings.filter((x) => x.status === 'work')) want.push(...f.exercises);
   for (const f of findings.filter((x) => x.status === 'fair')) want.push(...f.exercises);
-  const base = s.movement === 'run' ? ['nordic', 'copenhagen'] : s.movement === 'land' || s.movement === 'slsq' ? ['warmup', 'copenhagen'] : ['goblet_squat', 'nordic'];
+  const base =
+    s.movement === 'sprint' ? ['wall_drive', 'a_skip', 'flying', 'split_squat', 'nordic', ...(decel ? ['decel'] : [])]
+    : s.movement === 'jump' || s.movement === 'djump' ? ['pogo', 'cmj_ex', 'hurdle_hops', 'box_jump', 'drop_stick', 'goblet_squat']
+    : s.movement === 'run' ? ['nordic', 'copenhagen'] : s.movement === 'land' || s.movement === 'slsq' ? ['warmup', 'copenhagen'] : ['goblet_squat', 'nordic'];
   const ids = Array.from(new Set([...want, ...base])).filter((id) => EXERCISES[id]);
   const mobility = ids.filter((id) => ['ankle_mob', 'calf_stretch', 'dowel_hinge'].includes(id));
+  const perf = s.movement === 'sprint' || s.movement === 'jump' || s.movement === 'djump';
   const strength = ids.filter((id) => !mobility.includes(id));
   const item = (id: string) => ({ id, ...EXERCISES[id] });
   const program = [
-    { weeks: 'Weeks 1–2', focus: 'Mobility and pattern: own the position at low load', items: [...mobility, ...strength.slice(0, 3)].map(item) },
-    { weeks: 'Weeks 3–4', focus: 'Strength and control: add load or speed when the pattern is clean', items: strength.slice(0, 5).map(item) },
+    perf
+      ? { weeks: 'Weeks 1–2', focus: 'Technique and volume: crisp, low-fatigue reps with full recovery', items: [...mobility, ...strength.slice(0, 4)].map(item) }
+      : { weeks: 'Weeks 1–2', focus: 'Mobility and pattern: own the position at low load', items: [...mobility, ...strength.slice(0, 3)].map(item) },
+    perf
+      ? { weeks: 'Weeks 3–4', focus: 'Intensity: add height, speed or load, keep reps fast; re-test in week 5', items: strength.slice(0, 6).map(item) }
+      : { weeks: 'Weeks 3–4', focus: 'Strength and control: add load or speed when the pattern is clean', items: strength.slice(0, 5).map(item) },
   ].filter((w) => w.items.length);
 
   const keys = new Set<string>([...findings.map((f) => f.ref), ...RESEARCH[s.movement].map((x) => x.ref), ...ids.map((id) => EXERCISES[id].ref).filter(Boolean) as string[], 'wade23']);
@@ -352,10 +510,12 @@ export function evaluate(s: MovementSummary): Rubric {
     'Angles are 2D estimates from one phone camera using AI pose estimation. Near-side knee and hip angles filmed side-on are the most reliable; far-side, ankle and front-on angles are less precise.',
     s.view === 'front' ? 'Front-on knee alignment is a screening aid. A single 2D screen cannot predict who will be injured, so use it to guide training.' : 'Rotation and front-on movement are not measured from a side-on view.',
     ...(s.quality < 0.6 ? ['Tracking quality was low for this clip, so the score is capped. Re-film side-on with the whole body in frame for a full rating.'] : []),
+    ...(perf && s.scale === 1 ? ['This clip was normal speed (30 fps), so times are only accurate to about ±0.03 s. Use slow-motion for testing.'] : []),
+    ...(perf ? ['Performance results are tracked against the athlete’s own previous tests rather than rated against a norm.'] : []),
     'This is a movement screen, not a medical diagnosis. See a physiotherapist or doctor for pain or injury.',
   ];
   return {
-    movement: s.movement, name: MOVEMENT_NAMES[s.movement], score, band, findings, pros, cons, research: RESEARCH[s.movement], program,
+    movement: s.movement, name: MOVEMENT_NAMES[s.movement], results, headline_metric: headline, score, band, findings, pros, cons, research: RESEARCH[s.movement], program,
     refs: [...keys].filter((k) => REFS[k]).map((k) => ({ key: k, text: REFS[k] })), limits,
   };
 }

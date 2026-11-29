@@ -94,12 +94,23 @@ details.tips li{margin-bottom:4px}
         <option value="land">Landing / drop jump</option>
         <option value="slsq">Single-leg squat</option>
         <option value="hinge">Hip hinge (RDL)</option>
+        <option value="jump">Vertical jump (CMJ / squat jump)</option>
+        <option value="djump">Drop jump (reactive strength)</option>
+        <option value="sprint">Sprint: speed, acceleration, deceleration</option>
         <option value="custom">Other movement</option>
       </select></div>
   </div>
   <div style="margin-top:12px"><span class="lbl">Camera view</span>
     <div class="seg" id="view"><button type="button" data-v="side" aria-pressed="true">Side-on</button><button type="button" data-v="front" aria-pressed="false">Front-on</button></div>
   </div>
+  <div class="grid2" style="margin-top:12px">
+    <div><label class="lbl" for="scale">Recorded at</label>
+      <select id="scale" class="field"><option value="1">Normal speed (30–60 fps)</option><option value="4">Slow-motion 120 fps</option><option value="8" selected>Slow-motion 240 fps</option></select></div>
+    <div id="sprintMass" class="hidden"><label class="lbl" for="mass">Body mass, kg (optional)</label><input id="mass" class="field" type="number" inputmode="decimal" min="20" max="200" placeholder="e.g. 68"></div>
+  </div>
+  <div id="sprintSet" class="hidden" style="margin-top:12px"><label class="lbl" for="cones">Cone distances in metres (start at 0)</label><input id="cones" class="field" value="0, 5, 10, 20, 30" inputmode="decimal">
+    <p class="note" style="margin:6px 0 0">Phone on a tripod side-on, far enough back to see every cone (put cones on both sides of the lane so the crossing line is clear). Standing start at the 0 m cone. To test deceleration, have them stop as fast as possible after the last cone.</p></div>
+  <p class="note hidden" id="jumpSet" style="margin-top:10px">Phone on a tripod side-on at about knee height, feet clearly in frame, slow-motion on. Hands on hips for a standard countermovement jump, or arms free if that’s your test. 2–5 jumps per clip, resting in between.</p>
   <label class="check"><input type="checkbox" id="consent"><span>The client (or their parent/guardian if under 18) has agreed to be filmed for this analysis.</span></label>
   <div class="btns">
     <label class="btn" id="recBtn" aria-disabled="true">● Record video<input type="file" id="rec" accept="video/*" capture="environment" class="hidden"></label>
@@ -162,6 +173,14 @@ details.tips li{margin-bottom:4px}
     <div class="events" id="events"></div>
   </div>
 
+  <div class="card hidden" id="timingCard">
+    <h2 id="timingTitle">Timing</h2>
+    <p class="note" id="timingHelp" style="margin:-4px 0 10px"></p>
+    <div id="timingBtns" class="btns" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"></div>
+    <div id="timingList" class="events"></div>
+    <div id="timingResult" class="reads"></div>
+  </div>
+
   <div class="card" id="reportCard">
     <h2>Create report</h2>
     <p class="note" style="margin:-4px 0 12px">Scores this movement against ASPARC’s evidence-based rubric, writes the strengths and fixes, builds a 4-week program, makes a PDF, saves it to the client’s profile and can email them a private link.</p>
@@ -212,6 +231,9 @@ const PRESET = {
   land: { name: 'Landing / drop jump', side: ['knee', 'hip', 'trunk', 'ankle'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
   slsq: { name: 'Single-leg squat', side: ['knee', 'hip', 'trunk', 'shin'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
   hinge: { name: 'Hip hinge (RDL)', side: ['hip', 'knee', 'trunk', 'shin'], front: ['pelvis', 'tlean', 'fppaL', 'fppaR'], peak: 'hip' },
+  jump: { name: 'Vertical jump', side: ['knee', 'hip', 'trunk', 'ankle'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+  djump: { name: 'Drop jump', side: ['knee', 'hip', 'trunk', 'ankle'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
+  sprint: { name: 'Sprint test', side: [], front: [], peak: 'knee' },
   custom: { name: 'Movement', side: ['knee', 'hip', 'trunk', 'shin', 'ankle', 'elbow'], front: ['fppaL', 'fppaR', 'pelvis', 'tlean'], peak: 'knee' },
 };
 const METRIC = {
@@ -233,6 +255,9 @@ let state = { view: 'side', move: 'squat', client: '', frames: [], dur: 0, W: 0,
 // ---------- set-up controls ----------
 function segInit(id, attr, cb) { $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); cb(b.dataset[attr]); }); }
 segInit('view', 'v', (v) => (state.view = v));
+function moveUi() { const m = $('move').value; $('sprintSet').classList.toggle('hidden', m !== 'sprint'); $('sprintMass').classList.toggle('hidden', m !== 'sprint'); $('jumpSet').classList.toggle('hidden', m !== 'jump' && m !== 'djump');
+  if (m === 'sprint') { $('view').querySelector('[data-v="side"]').click(); } }
+$('move').addEventListener('change', moveUi); moveUi();
 const consent = $('consent');
 function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id) => { $(id).setAttribute('aria-disabled', ok ? 'false' : 'true'); $(id).style.opacity = ok ? 1 : .45; }); $('rec').disabled = $('pick').disabled = !ok; }
 consent.addEventListener('change', gate); gate();
@@ -257,6 +282,9 @@ const vid = $('vid');
 function seek(t) { return new Promise((res) => { const done = () => { vid.removeEventListener('seeked', done); res(); }; vid.addEventListener('seeked', done); vid.currentTime = t; setTimeout(done, 1500); }); }
 async function start(file) {
   state.move = $('move').value; state.client = $('client').value.trim(); state.file = file; state.marks = [];
+  state.scale = +$('scale').value || 1; state.timingOnly = state.move === 'sprint'; state.gates = []; state.stop = null; state.jumps = []; state.sel = 0;
+  state.cones = $('cones').value.split(/[ ,;]+/).map(Number).filter((x) => isFinite(x) && x >= 0).sort((a, b) => a - b);
+  if (state.timingOnly && (state.cones.length < 2 || state.cones[0] !== 0)) { alert('Enter cone distances starting at 0, e.g. 0, 5, 10, 20, 30.'); $('setup').classList.remove('hidden'); return; }
   $('setup').classList.add('hidden'); $('work').classList.remove('hidden'); $('err').classList.add('hidden');
   $('workTitle').textContent = 'Analysing'; setProg(0, 'Loading the movement AI…');
   try {
@@ -264,7 +292,13 @@ async function start(file) {
     await new Promise((res, rej) => { vid.onloadeddata = res; vid.onerror = () => rej(new Error("This video format can't be read. Try recording again, or export it as MP4.")); });
     state.W = vid.videoWidth; state.H = vid.videoHeight; state.dur = vid.duration;
     if (!isFinite(state.dur) || state.dur <= 0) throw new Error('Could not read the video length.');
-    if (state.dur > 30) throw new Error('Please trim the clip to 30 seconds or less (3–15 s works best).');
+    if (state.dur > 75) throw new Error('Please trim the clip to 75 seconds or less (keep just the test).');
+    if (state.timingOnly) {
+      const n = Math.max(2, Math.floor(state.dur * FPS));
+      state.frames = Array.from({ length: n }, (_, i) => ({ t: Math.min(state.dur - 0.001, i / FPS), p: null, m: {}, q: {} }));
+      state.quality = 1; state.auto = []; state.shown = [];
+      showResults(); return;
+    }
     const lm = await loadModel();
     const n = Math.max(2, Math.floor(state.dur * FPS));
     const raw = [];
@@ -281,6 +315,7 @@ async function start(file) {
     state.frames = smooth(raw);
     chooseSide();
     compute();
+    if (state.move === 'jump' || state.move === 'djump') detectJumps();
     showResults();
   } catch (e) {
     $('err').textContent = (e && e.message) || String(e);
@@ -358,17 +393,22 @@ function showResults() {
   ov.width = state.W; ov.height = state.H; fig.width = state.W; fig.height = state.H;
   $('scrub').max = state.frames.length - 1;
   const sideSel = $('sideSel');
-  if (state.view === 'side') {
+  if (state.view === 'side' && !state.timingOnly) {
     sideSel.innerHTML = `<button type="button" data-s="L" aria-pressed="${state.side === 'L'}">Left side to camera</button><button type="button" data-s="R" aria-pressed="${state.side === 'R'}">Right side to camera</button>`;
     sideSel.classList.remove('hidden');
   } else sideSel.classList.add('hidden');
-  const good = state.frames.filter((f) => f.p && Math.min(f.q.knee ?? 0, f.q.hip ?? 0) > 0.6).length / state.frames.length;
+  const good = state.timingOnly ? 1 : state.frames.filter((f) => f.p && Math.min(f.q.knee ?? 0, f.q.hip ?? 0) > 0.6).length / state.frames.length;
   state.quality = good;
+  ['reads', 'chart', 'mark', 'mode', 'sideSel'].forEach((id) => { const el = id === 'reads' || id === 'mode' || id === 'sideSel' ? $(id) : $(id).closest('.card'); el.classList.toggle('hidden', state.timingOnly); });
+  $('qText').parentElement.classList.toggle('hidden', state.timingOnly);
+  $('timingCard').classList.toggle('hidden', !(state.timingOnly || state.move === 'jump' || state.move === 'djump'));
+  if (state.timingOnly) { state.mode = 'video'; ov.classList.add('hidden'); fig.classList.add('hidden'); vid.classList.remove('hidden'); }
   $('qDot').className = 'dot' + (good > .85 ? '' : good > .6 ? ' warn' : ' bad');
   $('qText').textContent = good > .85 ? `Good tracking in ${Math.round(good * 100)}% of frames.` : good > .6 ? `Fair tracking (${Math.round(good * 100)}% of frames). Check the angles against the video.` : `Poor tracking (${Math.round(good * 100)}% of frames). Re-film side-on with the whole body in frame.`;
   chipsInit(); go(state.auto[0] ? state.auto[0].i : 0); renderEvents(); drawChart();
   $('mark').textContent = state.move === 'run' ? '★ Mark foot strike' : '★ Mark this frame';
   if (state.client && !picked) { $('cSearch').value = state.client; $('cSearch').dispatchEvent(new Event('input')); }
+  timingUi();
   loadServices(); $('rDone').classList.add('hidden'); $('rNote').textContent = state.move === 'run' ? 'Running: pause on each foot strike (the frame the foot first touches) and tap “Mark foot strike” so overstriding can be rated.' : '';
   window.scrollTo(0, 0);
 }
@@ -384,13 +424,76 @@ function stop() { state.playing = false; $('play').textContent = '▶'; try { vi
 function tick() { if (!state.playing) return; const i = Math.min(state.frames.length - 1, Math.round(vid.currentTime * FPS)); state.idx = i; paint(); if (vid.ended || i >= state.frames.length - 1) { stop(); return; } requestAnimationFrame(tick); }
 async function go(i) { i = Math.max(0, Math.min(state.frames.length - 1, i)); state.idx = i; paint(); if (!state.playing) { vid.currentTime = state.frames[i].t; } }
 vid.addEventListener('seeked', () => { if (!state.playing) draw(); });
-function paint() { $('scrub').value = state.idx; $('time').textContent = state.frames[state.idx].t.toFixed(2) + ' s'; draw(); reads(); chartCursor(); }
+function paint() { const t = state.frames[state.idx].t; $('scrub').value = state.idx; $('time').textContent = state.scale > 1 ? `${(t / state.scale).toFixed(3)} s real` : t.toFixed(2) + ' s'; draw(); if (!state.timingOnly) { reads(); chartCursor(); } }
+
+// ---------- jump & sprint timing ----------
+const realT = (i) => state.frames[i].t / state.scale;
+function footY(f) { if (!f.p) return null; const P = f.p; const ys = [L.lt, L.rt, L.lhe, L.rhe, L.la, L.ra].map((k) => P[k]).filter((q) => q.v > .3).map((q) => q.y); return ys.length ? Math.max(...ys) : null; }
+function detectJumps() {
+  const ys = state.frames.map(footY), ok = ys.filter((y) => y != null).sort((a, b) => a - b);
+  if (ok.length < 10) { state.jumps = []; return; }
+  const ground = ok[Math.floor(ok.length * .9)];
+  const tall = state.frames.map((f) => (f.p ? Math.abs(footY(f) - f.p[L.nose].y) : null)).filter(Boolean).sort((a, b) => a - b);
+  const thr = Math.max(4, (tall[Math.floor(tall.length / 2)] || 300) * .03);
+  const air = ys.map((y) => y != null && y < ground - thr);
+  const segs = []; let s0 = -1;
+  air.forEach((a, i) => { if (a && s0 < 0) s0 = i; if ((!a || i === air.length - 1) && s0 >= 0) { segs.push([s0, a ? i : i]); s0 = -1; } });
+  const jumps = [];
+  for (const [a, b] of segs) {
+    if (a === 0) continue; // starts in the air (e.g. standing on a box)
+    const flight = (b - a) * (1 / FPS) / state.scale; if (flight < .08 || flight > 1.4) continue;
+    const j = { up: a, down: b, contact: null };
+    if (state.move === 'djump') { const prev = segs.find(([x, y]) => y < a && y >= a - Math.round(1.5 * FPS * state.scale)); const firstGround = prev ? prev[1] : null; if (firstGround != null) j.contact = firstGround; }
+    jumps.push(j);
+  }
+  state.jumps = jumps.slice(0, 10); state.sel = 0;
+}
+function landingKnee(j) { let m = null; const end = Math.min(state.frames.length - 1, j.down + Math.round(.5 * FPS * state.scale)); for (let i = j.down; i <= end; i++) { const f = state.frames[i]; if (f.m && isFinite(f.m.knee) && (f.q.knee ?? 0) > .5) m = m == null ? f.m.knee : Math.max(m, f.m.knee); } return m; }
+const hCm = (fl) => (9.81 * fl * fl) / 8 * 100;
+function timingUi() {
+  const help = $('timingHelp'), btns = $('timingBtns'), list = $('timingList'), res = $('timingResult');
+  btns.innerHTML = ''; list.innerHTML = ''; res.innerHTML = '';
+  const mk = (label, fn, alt) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (alt ? ' alt' : ''); b.textContent = label; b.onclick = () => { stop(); fn(); timingUi(); drawChart(); }; btns.appendChild(b); return b; };
+  const card = (k, v, n) => { const d = document.createElement('div'); d.className = 'read'; d.innerHTML = '<dt></dt><dd></dd><small></small>'; d.children[0].textContent = k; d.children[1].textContent = v; d.children[2].textContent = n || ''; res.appendChild(d); };
+  if (state.timingOnly) {
+    $('timingTitle').textContent = 'Timing gates';
+    const next = state.gates.length;
+    help.textContent = state.scale === 1 ? 'Normal-speed video: times are only accurate to about ±0.03 s. Slow-motion is much better for sprint testing.' : 'Step frame by frame (‹ ›) to the moment the hips cross each cone line, then tap the button. Start = first movement at 0 m.';
+    if (next < state.cones.length) mk(next === 0 ? 'Mark start (first movement)' : `Mark ${state.cones[next]} m crossing`, () => state.gates.push(state.idx));
+    else if (state.stop == null) mk('Mark full stop (deceleration)', () => (state.stop = state.idx), true);
+    if (state.gates.length || state.stop != null) mk('Undo last', () => { if (state.stop != null) state.stop = null; else state.gates.pop(); }, true);
+    const t0 = state.gates.length ? realT(state.gates[0]) : 0;
+    state.gates.forEach((gi, k) => { const d = document.createElement('div'); d.className = 'ev'; const tt = realT(gi) - t0; d.innerHTML = `<div><b>${state.cones[k]} m</b><br><span>${tt.toFixed(3)} s</span></div><button type="button">Go</button>`; d.querySelector('button').onclick = () => { stop(); go(gi); }; list.appendChild(d); });
+    for (let k = 1; k < state.gates.length; k++) { const dt = realT(state.gates[k]) - realT(state.gates[k - 1]), v = (state.cones[k] - state.cones[k - 1]) / Math.max(.01, dt); card(`${state.cones[k - 1]}–${state.cones[k]} m`, `${dt.toFixed(2)} s`, `${(v * 3.6).toFixed(1)} km/h`); }
+    if (state.stop != null && state.gates.length) card('Stopping time', `${(realT(state.stop) - realT(state.gates[state.gates.length - 1])).toFixed(2)} s`, 'after the last cone');
+    return;
+  }
+  $('timingTitle').textContent = state.move === 'djump' ? 'Drop jump timing' : 'Jump timing';
+  help.textContent = state.jumps.length ? 'Jumps found automatically from the feet. Check each one: step to the exact take-off and landing frames and adjust if needed.' : 'No jump found automatically. Step to the take-off frame (last frame the toes touch) and tap “Add jump at take-off”, then step to landing and tap “Set landing”.';
+  mk('Add jump at take-off', () => { state.jumps.push({ up: state.idx, down: Math.min(state.frames.length - 1, state.idx + 1), contact: null }); state.sel = state.jumps.length - 1; }, true);
+  if (state.jumps.length) {
+    mk('Set take-off here', () => (state.jumps[state.sel].up = state.idx));
+    mk('Set landing here', () => (state.jumps[state.sel].down = state.idx));
+    if (state.move === 'djump') mk('Set box landing (contact) here', () => (state.jumps[state.sel].contact = state.idx));
+    mk('Remove this jump', () => { state.jumps.splice(state.sel, 1); state.sel = 0; }, true);
+  }
+  state.jumps.forEach((j, k) => { const fl = (j.down - j.up) / FPS / state.scale; const ct = j.contact != null ? (j.up - j.contact) / FPS / state.scale : null; const d = document.createElement('div'); d.className = 'ev';
+    d.style.borderColor = k === state.sel ? 'var(--royal)' : '';
+    d.innerHTML = `<div><b>Jump ${k + 1}: ${hCm(fl).toFixed(1)} cm</b><br><span>flight ${fl.toFixed(3)} s${ct != null ? ` · contact ${ct.toFixed(3)} s · RSI ${(hCm(fl) / 100 / ct).toFixed(2)}` : ''}</span></div><div style="display:flex;gap:4px"><button type="button">Take-off</button><button type="button">Landing</button></div>`;
+    const [b1, b2] = d.querySelectorAll('button'); b1.onclick = () => { state.sel = k; stop(); go(j.up); timingUi(); }; b2.onclick = () => { state.sel = k; stop(); go(j.down); timingUi(); };
+    d.onclick = (e) => { if (e.target.tagName !== 'BUTTON') { state.sel = k; timingUi(); } };
+    list.appendChild(d); });
+  const hs = state.jumps.map((j) => hCm((j.down - j.up) / FPS / state.scale)).filter((h) => h > 0);
+  if (hs.length) { card('Best jump', `${Math.max(...hs).toFixed(1)} cm`, 'h = g·t²/8 from flight time'); if (hs.length > 1) card('Average', `${(hs.reduce((a, b) => a + b, 0) / hs.length).toFixed(1)} cm`, `${hs.length} jumps`); }
+  if (state.scale === 1) card('Precision', '±0.03 s', 'Use slow-motion for testing');
+}
 
 function pt(P, i) { return P[i]; }
 function draw() {
   const f = state.frames[state.idx]; if (!f) return;
   oc.clearRect(0, 0, ov.width, ov.height);
   const badge = $('badge');
+  if (state.timingOnly) { badge.textContent = state.scale > 1 ? `Timing · slow-motion ×${state.scale}` : 'Timing · normal speed'; badge.className = 'badge'; return; }
   if (!f.p) { badge.textContent = 'No body found in this frame'; badge.className = 'badge warn'; if (state.mode === 'fig') drawFig(null); return; }
   badge.textContent = state.view === 'side' ? `${state.side === 'L' ? 'Left' : 'Right'} side · near limbs bold` : 'Front-on · screening view'; badge.className = 'badge';
   if (state.mode === 'both') drawSkeleton(oc, f.p, ov.width, true);
@@ -528,6 +631,11 @@ function composeFrame(c, W, H, i) {
   const dx = (W - dw) / 2, dy = top;
   if (state.mode === 'fig') { const tmp = document.createElement('canvas'); tmp.width = state.W; tmp.height = state.H; const pi = state.idx; state.idx = i; drawFig(f.p, tmp.getContext('2d'), state.W, state.H); state.idx = pi; c.drawImage(tmp, dx, dy, dw, dh); }
   else { c.drawImage(vid, dx, dy, dw, dh); if (state.mode === 'both' && f.p) { const tmp = document.createElement('canvas'); tmp.width = state.W; tmp.height = state.H; const pi = state.idx; state.idx = i; drawSkeleton(tmp.getContext('2d'), f.p, state.W, true); state.idx = pi; c.drawImage(tmp, dx, dy, dw, dh); } }
+  if (state.timingOnly || (state.jumps && state.jumps.length)) {
+    const t0 = state.timingOnly && state.gates.length ? realT(state.gates[0]) : 0, tt = realT(i) - t0;
+    c.fillStyle = 'rgba(11,47,99,.85)'; c.fillRect(dx + 12, dy + 12, W * .3, W * .07); c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `800 ${W * .045}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText(`${tt >= 0 ? '' : '−'}${Math.abs(tt).toFixed(3)} s`, dx + 24, dy + 12 + W * .053);
+    const jj = (state.jumps || []).find((j) => i >= j.up && i < j.down); if (jj) { c.fillStyle = '#f2a900'; c.fillRect(dx + 12, dy + 12 + W * .08, W * .3, W * .055); c.fillStyle = '#101820'; c.font = `800 ${W * .035}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText(`IN THE AIR · ${hCm((jj.down - jj.up) / FPS / state.scale).toFixed(1)} cm`, dx + 22, dy + 12 + W * .123); }
+  }
   const ks = PRESET[state.move][state.view].slice(0, 4), cw = (W * .92 - (ks.length - 1) * W * .02) / ks.length, cy = H - W * .26;
   ks.forEach((k, j) => { const x = W * .04 + j * (cw + W * .02), v = f.m ? f.m[k] : NaN, q = f.q ? f.q[k] ?? 0 : 0;
     c.fillStyle = '#fff'; c.fillRect(x, cy, cw, W * .17); c.fillStyle = METRIC[k].screen ? '#f2a900' : '#14519c'; c.fillRect(x, cy, cw, W * .012);
@@ -554,11 +662,14 @@ async function makeReplay(onProgress, bitrate = 6e6) {
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise((r) => (rec.onstop = r));
   rec.start(250);
-  const slow = Math.max(1, Math.round(1 / state.speed));
-  for (let i = 0; i < state.frames.length; i++) {
+  const slow = state.scale > 1 ? 1 : Math.max(1, Math.round(1 / state.speed));
+  let i0 = 0, i1 = state.frames.length - 1;
+  if (state.timingOnly && state.gates.length) { i0 = Math.max(0, state.gates[0] - 15); i1 = Math.min(i1, (state.stop ?? state.gates[state.gates.length - 1]) + 30); }
+  else if (state.jumps && state.jumps.length) { i0 = Math.max(0, Math.min(...state.jumps.map((j) => j.contact ?? j.up)) - 45); i1 = Math.min(i1, Math.max(...state.jumps.map((j) => j.down)) + 45); }
+  for (let i = i0; i <= i1; i++) {
     if (state.mode !== 'fig') await seek(state.frames[i].t);
     for (let k = 0; k < slow; k++) { composeFrame(ctx, 1080, 1350, i); await new Promise((r) => setTimeout(r, 1000 / 30)); }
-    if (i % 5 === 0 && onProgress) onProgress(i / state.frames.length);
+    if (i % 5 === 0 && onProgress) onProgress((i - i0) / Math.max(1, i1 - i0));
   }
   rec.stop(); await done;
   const mt = (rec.mimeType || type || 'video/webm').split(';')[0];
@@ -579,7 +690,19 @@ function maxOf(key, abs) { let m = null; for (const f of state.frames) { const v
 function meanOf(key) { let s = 0, n = 0; for (const f of state.frames) { const v = f.m && f.m[key]; if (isFinite(v) && (f.q[key] ?? 0) > .5) { s += v; n++; } } return n ? s / n : null; }
 const rnd = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10);
 function buildSummary() {
-  const s = { movement: state.move, view: state.view, duration_s: Math.round(state.dur * 100) / 100, quality: Math.round((state.quality || 0) * 100) / 100 };
+  const s = { movement: state.move, view: state.view, duration_s: Math.min(60, Math.round(state.dur / (state.scale || 1) * 100) / 100), quality: Math.round((state.quality || 0) * 100) / 100, scale: state.scale || 1 };
+  if (state.timingOnly) {
+    if (state.gates.length < 2) throw new Error('Mark the start and at least one cone first (Timing gates).');
+    const t0 = realT(state.gates[0]);
+    s.sprint = { cones: state.cones.slice(0, state.gates.length), times: state.gates.map((g) => Math.round((realT(g) - t0) * 1000) / 1000), stop_s: state.stop != null ? Math.round((realT(state.stop) - t0) * 1000) / 1000 : null, body_mass_kg: +$('mass').value || null };
+    return s;
+  }
+  if (state.move === 'jump' || state.move === 'djump') {
+    const js = state.jumps.filter((j) => j.down > j.up).map((j) => ({ flight_s: Math.round((j.down - j.up) / FPS / state.scale * 1000) / 1000, contact_s: j.contact != null && j.up > j.contact ? Math.round((j.up - j.contact) / FPS / state.scale * 1000) / 1000 : null })).filter((j) => j.flight_s >= .05 && j.flight_s <= 1.5);
+    if (!js.length) throw new Error('No jumps marked yet. Check the Jump timing card.');
+    const lk = state.jumps.map(landingKnee).filter((x) => x != null);
+    s.jump = { kind: state.move === 'djump' ? 'dj' : 'cmj', jumps: js, landingKnee: lk.length ? rnd(Math.max(...lk)) : null };
+  }
   if (state.view === 'side') {
     const pk = peakIndex(PRESET[state.move].peak), F = pk >= 0 ? state.frames[pk] : null, at = (k) => (F && F.m && (F.q[k] ?? 0) > .4 ? rnd(F.m[k]) : null);
     s.side = { peakKnee: state.move === 'hinge' ? at('knee') : rnd(maxOf('knee')), peakHip: rnd(maxOf('hip')), trunkAtPeak: at('trunk'), shinAtPeak: at('shin'), ankleAtPeak: at('ankle'), meanTrunk: rnd(meanOf('trunk')),
@@ -642,20 +765,31 @@ async function makePdf(res, frameJpg, athlete) {
   y = 48;
   // score block + key frame
   const bc = BAND[rb.band] || ROYAL;
-  doc.setFillColor(...bc); doc.roundedRect(M, y, 52, 40, 3, 3, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(34); doc.text(rb.score == null ? '-' : String(rb.score), M + 26, y + 20, { align: 'center' });
-  doc.setFontSize(10); doc.text('OUT OF 100', M + 26, y + 27, { align: 'center' }); doc.setFontSize(12); doc.text(pdfText(rb.band).toUpperCase(), M + 26, y + 35, { align: 'center' });
+  const hm = rb.score == null ? rb.headline_metric : null;
+  doc.setFillColor(...(hm ? ROYAL : bc)); doc.roundedRect(M, y, 52, 40, 3, 3, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(hm ? 26 : 34); doc.text(hm ? String(hm.value) : rb.score == null ? '-' : String(rb.score), M + 26, y + 20, { align: 'center' });
+  doc.setFontSize(10); doc.text(hm ? pdfText(hm.unit || '').toUpperCase() : 'OUT OF 100', M + 26, y + 27, { align: 'center' }); doc.setFontSize(hm ? 8.5 : 12); doc.text(doc.splitTextToSize(pdfText(hm ? hm.label : rb.band).toUpperCase(), 46), M + 26, y + 34, { align: 'center' });
   if (frameJpg) { const iw = 62, ih = iw * 1350 / 1080; doc.addImage(frameJpg, 'JPEG', W - M - iw, y, iw, ih); }
   const tx = M + 58, tw = frameJpg ? W - 2 * M - 58 - 66 : W - 2 * M - 58;
   doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); let ty = y + 5; doc.splitTextToSize(pdfText(nr.headline), tw).forEach((l) => { doc.text(l, tx, ty); ty += 5.5; });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED); ty += 1; doc.splitTextToSize(pdfText(nr.summary), tw).forEach((l) => { doc.text(l, tx, ty); ty += 4.3; });
   y = Math.max(y + 46, ty + 4, frameJpg ? y + 62 * 1350 / 1080 + 6 : 0);
+  if ((rb.results || []).length) {
+    h2('Your results');
+    rb.results.forEach((r) => { need(9); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(r.label), M, y); doc.setTextColor(...ROYAL); doc.text(pdfText(r.value), W - M, y, { align: 'right' }); y += 4; if (r.note) para(r.note, 8, MUTED); else y += 1.5; });
+    y += 2;
+  }
+  if ((res.history || []).length) {
+    h2('Your progress');
+    [...res.history, { date: new Date().toISOString(), score: rb.score, metric: rb.headline_metric ? `${rb.headline_metric.value}${rb.headline_metric.unit ? ' ' + rb.headline_metric.unit : ''}` : null, now: true }].forEach((h) => { need(6); doc.setFont('helvetica', h.now ? 'bold' : 'normal'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(new Date(h.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) + (h.now ? ' (this test)' : '')), M, y); doc.text(pdfText(h.metric || (h.score == null ? '-' : h.score + '/100')), W - M, y, { align: 'right' }); y += 5.5; });
+    y += 2;
+  }
   // measurements
-  h2('Your measurements');
-  doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', M, y); doc.text('RESULT', M + 82, y); doc.text('TARGET', M + 124, y); y += 2.5; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.5;
+  if (rb.findings.length) h2('Your technique');
+  if (rb.findings.length) { doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', M, y); doc.text('RESULT', M + 82, y); doc.text('TARGET', M + 124, y); y += 2.5; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.5; }
   (rb.findings.length ? rb.findings : []).forEach((f) => { need(10); const [lab, col] = ST[f.status]; doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(f.label), 76), M, y);
     doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfText(f.value), 40), M + 82, y); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(doc.splitTextToSize(pdfText(f.target), 38), M + 124, y);
     doc.setFillColor(...col); doc.roundedRect(W - M - 18, y - 3.6, 18, 5, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(lab.toUpperCase(), W - M - 9, y, { align: 'center' }); y += 9; });
-  if (!rb.findings.length) para('No rating for this movement and view. The angles are shown in the app.', 10, MUTED);
+  if (!rb.findings.length && !(rb.results || []).length) para('No rating for this movement and view. The angles are shown in the app.', 10, MUTED);
   y += 2; h2('What you do well'); bullets(nr.strengths.length ? nr.strengths : ['Keep filming side-on with your whole body in frame so we can rate more of your movement.'], [29, 138, 85]);
   h2('What to work on'); bullets((nr.improvements.length ? nr.improvements : rb.cons).length ? (nr.improvements.length ? nr.improvements : rb.cons) : ['Nothing major flagged. Keep building strength and keep this pattern under load and speed.'], [194, 55, 47]);
   h2('Why it matters: the research');

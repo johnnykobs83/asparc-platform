@@ -71,7 +71,7 @@ export async function createAnalysis(raw: unknown, session: Session) {
   const uploads = input.storage_consent
     ? { video: { path: f.video, ...(await uploadUrl(f.video)) }, pdf: { path: f.pdf, ...(await uploadUrl(f.pdf)) }, frame: { path: f.frame, ...(await uploadUrl(f.frame)) } }
     : {};
-  return { analysis: publicAnalysis(row), link: reportLink(row), rubric, narrative, uploads };
+  return { analysis: publicAnalysis(row), link: reportLink(row), rubric, narrative, uploads, history: await historyFor(row) };
 }
 
 // ------------------------------------------------------------------ share links
@@ -159,6 +159,20 @@ export async function analysisFromToken(token: string): Promise<MovementAnalysis
   return a;
 }
 
+/** Earlier tests of the same movement for the same client, oldest first, for the progress table. */
+export async function historyFor(a: Pick<MovementAnalysis, 'id' | 'customer_id' | 'movement' | 'created_at'>) {
+  if (!a.customer_id) return [];
+  const rows = await db().list('movement_analyses', { eq: { customer_id: a.customer_id, movement: a.movement }, orderBy: 'created_at', ascending: true, limit: 50 });
+  return rows
+    .filter((r) => r.id !== a.id && r.created_at <= a.created_at)
+    .slice(-6)
+    .map((r) => {
+      const rb = r.rubric as unknown as Rubric;
+      const hm = rb.headline_metric ?? null;
+      return { date: r.created_at, score: r.score, band: r.band, metric: hm ? `${hm.value}${hm.unit ? ' ' + hm.unit : ''}` : null, metric_label: hm?.label ?? null };
+    });
+}
+
 export async function reportData(a: MovementAnalysis, markViewed: boolean) {
   if (markViewed && !a.viewed_at) await db().update('movement_analyses', a.id, { viewed_at: new Date().toISOString() });
   const service = a.offer_service_id ? await db().get('services', a.offer_service_id) : null;
@@ -171,6 +185,7 @@ export async function reportData(a: MovementAnalysis, markViewed: boolean) {
     frame: a.thumb_path ? await signedUrl(a.thumb_path, 4 * 3600) : null,
     paid: service && service.payment_link_url ? { name: service.name, url: service.payment_link_url, price_cents: service.price_cents } : null,
     book: `${env.siteUrl}/book`,
+    history: await historyFor(a),
   };
 }
 
