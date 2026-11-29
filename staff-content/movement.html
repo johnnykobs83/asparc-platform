@@ -186,12 +186,12 @@ details.tips li{margin-bottom:4px}
     <p class="note" style="margin:6px 0 0">Phone on a tripod side-on, far enough back to see every cone (put cones on both sides of the lane so the crossing line is clear). Standing start at the 0 m cone. To test deceleration, have them stop as fast as possible after the last cone.</p></div>
   <p class="note hidden" id="jumpSet" style="margin-top:10px">Phone on a tripod side-on at about knee height, feet clearly in frame, slow-motion on. Hands on hips for a standard countermovement jump, or arms free if that’s your test. 2–5 jumps per clip, resting in between.</p>
   <div id="postureSet" class="hidden" style="margin-top:12px">
-    <span class="lbl">Posture photos (add the ones you have)</span>
+    <span class="lbl">Posture photos: all four views</span>
     <div class="pgrid">
       <div class="pslot" id="ps-front"><button type="button" class="pshot" data-shot="front"><span class="pimg">📷</span><b>Front</b><small>facing the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="front"></label></div>
       <div class="pslot" id="ps-back"><button type="button" class="pshot" data-shot="back"><span class="pimg">📷</span><b>Back</b><small>back to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="back"></label></div>
-      <div class="pslot" id="ps-left"><button type="button" class="pshot" data-shot="left"><span class="pimg">📷</span><b>Left side</b><small>left side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="left"></label></div>
-      <div class="pslot" id="ps-right"><button type="button" class="pshot" data-shot="right"><span class="pimg">📷</span><b>Right side</b><small>right side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="right"></label></div>
+      <div class="pslot" id="ps-left"><button type="button" class="pshot" data-shot="left"><span class="pimg">📷</span><b>Side: left</b><small>left side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="left"></label></div>
+      <div class="pslot" id="ps-right"><button type="button" class="pshot" data-shot="right"><span class="pimg">📷</span><b>Side: right</b><small>right side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="right"></label></div>
     </div>
     <button type="button" class="btn small" id="camAll" style="width:100%;margin-top:10px">📷 Take the posture photos</button>
     <p class="err hidden" id="camErr"></p>
@@ -361,7 +361,9 @@ function moveUi() { const m = $('move').value, pos = m === 'posture'; $('sprintS
 const consent = $('consent');
 function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id) => { $(id).setAttribute('aria-disabled', ok ? 'false' : 'true'); $(id).style.opacity = ok ? 1 : .45; }); $('rec').disabled = $('pick').disabled = !ok;
   const nPhotos = Object.values(photos).filter(Boolean).length, h = +$('hStand').value;
-  $('postureGo').disabled = !((nPhotos && ok) || (!nPhotos && h >= 60)); }
+  // A posture check needs every view: front, back, left side and right side (or no photos for height only).
+  $('postureGo').disabled = !((nPhotos === 4 && ok) || (!nPhotos && h >= 60));
+  $('postureGo').textContent = nPhotos > 0 && nPhotos < 4 ? `Take all 4 photos to analyse (${nPhotos} of 4: still need ${CAM_ORDER.filter((v) => !photos[v]).map((v) => PV_NAME[v].toLowerCase()).join(', ')})` : !nPhotos && h >= 60 ? 'Analyse height only' : 'Analyse posture and height'; }
 const photos = { front: null, back: null, left: null, right: null };
 function setPhoto(v, blob) { photos[v] = blob; const slot = $('ps-' + v); slot.classList.add('has'); slot.querySelector('.pimg').style.backgroundImage = `url(${URL.createObjectURL(blob)})`; gate(); }
 function clearPhotos() { for (const v of Object.keys(photos)) { photos[v] = null; const slot = $('ps-' + v); slot.classList.remove('has'); slot.querySelector('.pimg').style.backgroundImage = ''; } }
@@ -517,7 +519,7 @@ async function loadImageModel() {
   return imgLm;
 }
 function loadImg(file) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("A photo couldn't be read. Try taking it again as a JPEG.")); im.src = URL.createObjectURL(file); }); }
-const PV_NAME = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+const PV_NAME = { front: 'Front', back: 'Back', left: 'Side: left', right: 'Side: right' };
 const PV_KEYS = { front: ['headTilt', 'shoulders', 'pelvis', 'trunkSide', 'kneeL', 'kneeR'], back: ['headTilt', 'shoulders', 'pelvis', 'trunkSide', 'kneeL', 'kneeR'], left: ['headFwd', 'trunk', 'hipFwd', 'knee'], right: ['headFwd', 'trunk', 'hipFwd', 'knee'] };
 const PM = {
   headTilt: { label: 'Head tilt', note: (v) => (Math.abs(v) < 1 ? 'level' : v > 0 ? 'toward left' : 'toward right') },
@@ -1263,6 +1265,18 @@ async function makePdf(comp, frames, athlete, link) {
       rb.findings.forEach((f) => { need(11); const [lab, col] = ST[f.status]; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(f.label), 76), M, y);
         doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfText(f.value), 40), M + 82, y); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(doc.splitTextToSize(pdfText(f.target), 38), M + 124, y);
         doc.setFillColor(...col); doc.roundedRect(W - M - 18, y - 3.6, 18, 5, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(lab.toUpperCase(), W - M - 9, y, { align: 'center' }); y += 9.5; });
+    }
+    if ((rb.views || []).length) {
+      h3('Measurements by view');
+      const colW = (W - 2 * M - 6) / 2;
+      for (let k = 0; k < rb.views.length; k += 2) {
+        const pair = rb.views.slice(k, k + 2), rows = Math.max(...pair.map((v) => v.measures.length));
+        need(8 + rows * 4.6);
+        const y0 = y;
+        pair.forEach((v, c) => { const x = M + c * (colW + 6); let yy = y0; doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...ROYAL); doc.text(pdfText(v.name).toUpperCase(), x, yy); yy += 4.6;
+          v.measures.forEach((m) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); doc.setTextColor(...INK); doc.text(pdfText(m.label), x, yy); doc.setFont('helvetica', 'bold'); doc.text(pdfText(m.value), x + colW, yy, { align: 'right' }); yy += 4.4; }); });
+        y = y0 + 6 + rows * 4.4 + 3;
+      }
     }
     if ((t.history || []).length) {
       h3('Your progress');

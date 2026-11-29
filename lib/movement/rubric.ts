@@ -375,6 +375,8 @@ export interface Rubric {
   program: { weeks: string; focus: string; items: { id: string; name: string; dose: string; cue: string; ref?: string }[] }[];
   refs: { key: string; text: string }[];
   limits: string[];
+  /** Standing posture: every photo's own measurements (front, back, left side, right side). */
+  views?: { view: string; name: string; measures: Result[] }[];
 }
 
 const G = 9.81;
@@ -549,6 +551,28 @@ function heightEval(h: NonNullable<NonNullable<MovementSummary['posture']>['heig
   return { results, maturity };
 }
 
+const VIEW_NAMES: Record<(typeof POSTURE_VIEWS)[number], string> = { front: 'Front', back: 'Back', left: 'Side: left', right: 'Side: right' };
+const r1 = (v: number) => `${Math.round(Math.abs(v))}°`;
+const VIEW_MEASURES: { key: keyof PView; label: string; text: (v: number) => string }[] = [
+  { key: 'headTilt', label: 'Head tilt', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'level' : `${r1(v)} to the ${v > 0 ? 'left' : 'right'}`) },
+  { key: 'shoulders', label: 'Shoulder level', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'level' : `${v > 0 ? 'left' : 'right'} ${r1(v)} higher`) },
+  { key: 'pelvis', label: 'Hip (pelvis) level', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'level' : `${v > 0 ? 'left' : 'right'} ${r1(v)} higher`) },
+  { key: 'trunkSide', label: 'Trunk shift', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'centred' : `${r1(v)} to the ${v > 0 ? 'left' : 'right'}`) },
+  { key: 'kneeL', label: 'Left knee alignment', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'straight' : `${r1(v)} ${v > 0 ? 'inward' : 'outward'}`) },
+  { key: 'kneeR', label: 'Right knee alignment', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'straight' : `${r1(v)} ${v > 0 ? 'inward' : 'outward'}`) },
+  { key: 'headFwd', label: 'Head over shoulder', text: (v) => `ear ${r1(v)} ${v >= 0 ? 'ahead of' : 'behind'} the shoulder` },
+  { key: 'trunk', label: 'Shoulder over hip', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'stacked' : `shoulder ${r1(v)} ${v > 0 ? 'ahead of' : 'behind'} the hip`) },
+  { key: 'hipFwd', label: 'Hip over ankle', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'stacked' : `hip ${r1(v)} ${v > 0 ? 'ahead of' : 'behind'} the ankle`) },
+  { key: 'knee', label: 'Knee (side view)', text: (v) => (Math.round(Math.abs(v)) === 0 ? 'straight' : `${r1(v)} ${v > 0 ? 'bent' : 'pushed back'}`) },
+];
+/** Each photo's own angles, in the order front, back, left side, right side. */
+function postureViews(p: NonNullable<MovementSummary['posture']>): NonNullable<Rubric['views']> {
+  return POSTURE_VIEWS.filter((v) => p.views[v]).map((v) => {
+    const pv = p.views[v]!;
+    return { view: v, name: VIEW_NAMES[v], measures: VIEW_MEASURES.filter((m) => pv[m.key] != null && isFinite(pv[m.key] as number)).map((m) => ({ label: m.label, value: m.text(pv[m.key] as number) })) };
+  });
+}
+
 function postureEval(s: MovementSummary, ctx: EvalContext): { results: Result[]; findings: Finding[]; headline: Rubric['headline_metric']; maturity: number | null } {
   const p = s.posture!;
   const findings = postureFindings(p);
@@ -672,6 +696,7 @@ export function evaluate(s: MovementSummary, ctx: EvalContext = {}): Rubric {
     ] : []),
     ...(s.posture?.height ? ['Heights were measured by your coach, not from the photos. Measure at the same time of day each time (people are slightly taller in the morning).'] : []),
     ...(maturity != null ? ['Growth-spurt timing (maturity offset) is a prediction, accurate to about ±0.5 years at best and less accurate for early and late developers. Re-measure every 3–4 months and treat it as a guide, alongside how the athlete is growing.'] : []),
+    ...(hasPhotos ? (() => { const missing = POSTURE_VIEWS.filter((v) => !s.posture?.views[v]).map((v) => VIEW_NAMES[v].toLowerCase()); return missing.length ? [`Not every view was photographed (missing: ${missing.join(', ')}). A full posture check uses all four: front, back, left side and right side.`] : []; })() : []),
     ...(hasPhotos && s.quality < 0.6 ? ['Some joints were hard to see in the photos, so the score is capped. Retake in fitted clothing with the whole body in frame.'] : []),
     'This is a screen, not a medical diagnosis. See a physiotherapist or doctor for pain or injury.',
   ] : [
@@ -690,6 +715,7 @@ export function evaluate(s: MovementSummary, ctx: EvalContext = {}): Rubric {
   }
   return {
     movement: s.movement, name: MOVEMENT_NAMES[s.movement], results, headline_metric: headline, score, band, findings, pros, cons, research, program,
+    ...(posture && s.posture ? { views: postureViews(s.posture) } : {}),
     refs: [...keys].filter((k) => REFS[k]).map((k) => ({ key: k, text: REFS[k] })), limits,
   };
 }

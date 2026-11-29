@@ -43,6 +43,13 @@ describe('standing posture and height', () => {
     assert.ok(r.refs.some((x) => x.key === 'moore15') && r.refs.some((x) => x.key === 'swain20') && r.refs.some((x) => x.key === 'kendall05'));
     assert.ok(r.limits.some((l) => l.includes('±0.5 years')));
     assert.ok(r.program.some((w) => w.items.some((i) => i.id === 'chin_tuck')));
+    // every photo is reported on its own, in order
+    assert.deepEqual(r.views!.map((v) => v.name), ['Front', 'Back', 'Side: left', 'Side: right']);
+    assert.equal(r.views![0].measures.find((m) => m.label === 'Shoulder level')!.value, 'left 4° higher');
+    assert.equal(r.views![2].measures.find((m) => m.label === 'Knee (side view)')!.value, '8° pushed back');
+    assert.ok(!r.limits.some((l) => l.includes('Not every view')));
+    const partial = evaluate(MovementSummary.parse({ ...base, posture: { views: { front: { shoulders: 2 } } } }));
+    assert.ok(partial.limits.some((l) => l.includes('missing: back, side: left, side: right')));
   });
 
   it('adults get height but no growth-spurt estimate', () => {

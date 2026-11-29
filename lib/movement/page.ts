@@ -46,6 +46,9 @@ export function reportPage(d: Data, token: string): string {
       const results = (rb.results ?? []).length
         ? `<h3>Results</h3><table>${rb.results.map((x) => `<tr><td><b>${esc(x.label)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</td><td class="num">${esc(x.value)}</td></tr>`).join('')}</table>`
         : '';
+      const views = (rb.views ?? []).length
+        ? `<h3>Measurements by view</h3><div class="views">${rb.views!.map((v) => `<div class="view"><h4>${esc(v.name)}</h4><table>${v.measures.map((m) => `<tr><td>${esc(m.label)}</td><td class="num">${esc(m.value)}</td></tr>`).join('')}</table></div>`).join('')}</div>`
+        : '';
       const findings = rb.findings.length
         ? `<h3>${a.movement === 'posture' ? 'Alignment' : 'Technique'}</h3><table>${rb.findings.map((f) => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.target)}${f.basis === 'research' ? ' · research norm' : ' · ASPARC target'}</small></td><td>${esc(f.value)}</td><td><span class="chip" style="background:${STATUS[f.status][1]}">${STATUS[f.status][0]}</span></td></tr>`).join('')}</table>`
         : '';
@@ -53,7 +56,7 @@ export function reportPage(d: Data, token: string): string {
         ? `<h3>Your progress</h3><table>${[...t.history, { date: a.created_at, score: a.score, metric: rb.headline_metric ? `${rb.headline_metric.value}${rb.headline_metric.unit ? ' ' + rb.headline_metric.unit : ''}` : null, now: true }].map((h) => `<tr><td>${esc(fmtDate(h.date, false))}${'now' in h ? ' <b>(this test)</b>' : ''}</td><td class="num">${h.metric ? esc(h.metric) : h.score == null ? '–' : `${h.score}/100`}</td></tr>`).join('')}</table>`
         : '';
       const head = one ? '' : `<div class="thead">${rb.score == null && rb.headline_metric ? metricBlock(rb.headline_metric) : ring(rb.score, rb.band, 84)}<div><h2 style="margin:0 0 4px">${esc(rb.name)}</h2>${rb.score != null ? `<span class="band" style="background:${BAND_COLOUR[rb.band]}">${esc(rb.band)}</span>` : ''}</div></div>`;
-      return `<section class="card" id="test-${i + 1}">${head}${media ? `${one ? `<h2>${a.movement === 'posture' ? 'Your posture' : 'Your movement'}</h2>` : ''}${media}<p class="muted" style="margin:8px 0 0">${caption}</p>` : ''}${results}${findings}${hist}</section>`;
+      return `<section class="card" id="test-${i + 1}">${head}${media ? `${one ? `<h2>${a.movement === 'posture' ? 'Your posture' : 'Your movement'}</h2>` : ''}${media}<p class="muted" style="margin:8px 0 0">${caption}</p>` : ''}${results}${views}${findings}${hist}</section>`;
     })
     .join('');
 
@@ -87,6 +90,7 @@ main{max-width:760px;margin:-14px auto 0;padding:0 16px 40px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;text-decoration:none;color:#101820;background:#f7f9fc;border:1px solid #d9e1ea;border-radius:14px;padding:12px}
 .metric{min-width:110px;text-align:center;background:#eef3f9;border-radius:14px;padding:12px 10px}.metric .mv{font:800 2.2rem/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#14519c}.metric .mv span{font-size:1rem}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.view{background:#f7f9fc;border:1px solid #d9e1ea;border-radius:12px;padding:10px 12px}.view h4{font-size:1.05rem;color:#14519c;margin-bottom:4px}.view td{font-size:.88rem;padding:6px 4px}
 .thead{display:flex;gap:14px;align-items:center;margin-bottom:12px}
 video,.card img{width:100%;border-radius:12px;background:#0b1119;display:block}
 table{width:100%;border-collapse:collapse}td{padding:9px 6px;border-bottom:1px solid #e3eaf2;vertical-align:top}td small{display:block;color:#566474;font-size:.8rem}td.num{text-align:right;font-weight:700;white-space:nowrap}
