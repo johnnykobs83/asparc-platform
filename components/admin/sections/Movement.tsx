@@ -208,6 +208,7 @@ export function ReportDetail({ id, canDelete, onChanged, onDeleted, onError }: {
       <div className="flex flex-wrap gap-2">
         {r.link && !r.link_expired && r.status === 'ready' && <a href={r.link} target="_blank" rel="noopener" className="inline-flex items-center rounded-lg bg-royal px-3 py-2 text-sm font-semibold text-white">Open report ↗</a>}
         {d.data.pdf && <a href={d.data.pdf} className="inline-flex items-center rounded-lg bg-royal px-3 py-2 text-sm font-semibold text-white">Download PDF ↓</a>}
+        {r.customer_id && <a href={`/admin/clients?id=${r.customer_id}`} className="inline-flex items-center rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink">Edit client profile</a>}
         <a href={`${TOOL}?report=${r.id}`} className="inline-flex items-center rounded-lg border border-royal px-3 py-2 text-sm font-semibold text-royal">{r.status === 'draft' ? 'Continue in the analyser' : 'Add tests in the analyser'}</a>
         {r.status === 'ready' && r.athlete_email && <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => api(`/api/admin/movement/${r.id}/send`, { body: { send_email: true } }), (x) => emailToast((x as { email: string }).email, r.athlete_email))}>{r.emailed_at ? 'Email a fresh link' : 'Email the report'}</Button>}
         {r.status === 'ready' && !r.athlete_email && <span className="self-center text-xs text-warn">No email on this client’s profile: add one to email the report.</span>}

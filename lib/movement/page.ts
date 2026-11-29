@@ -44,13 +44,13 @@ export function reportPage(d: Data, token: string): string {
           : '';
       const caption = a.movement === 'posture' ? 'Your posture photos with alignment lines and joint angles.' : t.video ? 'Slow-motion replay with your joint angles.' : 'Key moment with your joint angles.';
       const results = (rb.results ?? []).length
-        ? `<h3>Results</h3><table>${rb.results.map((x) => `<tr><td><b>${esc(x.label)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</td><td class="num">${esc(x.value)}</td></tr>`).join('')}</table>`
+        ? `<h3>Results</h3><table class="res">${rb.results.map((x) => `<tr><td><b>${esc(x.label)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</td><td class="num">${esc(x.value)}</td></tr>`).join('')}</table>`
         : '';
       const views = (rb.views ?? []).length
         ? `<h3>Measurements by view</h3><div class="views">${rb.views!.map((v) => `<div class="view"><h4>${esc(v.name)}</h4><table>${v.measures.map((m) => `<tr><td>${esc(m.label)}</td><td class="num">${esc(m.value)}</td></tr>`).join('')}</table></div>`).join('')}</div>`
         : '';
       const findings = rb.findings.length
-        ? `<h3>${a.movement === 'posture' ? 'Alignment' : 'Technique'}</h3><table>${rb.findings.map((f) => `<tr><td><b>${esc(f.label)}</b><small>${esc(f.target)}${f.basis === 'research' ? ' · research norm' : ' · ASPARC target'}</small></td><td>${esc(f.value)}</td><td><span class="chip" style="background:${STATUS[f.status][1]}">${STATUS[f.status][0]}</span></td></tr>`).join('')}</table>`
+        ? `<h3>${a.movement === 'posture' ? 'Alignment' : 'Technique'}</h3><table class="fnd">${rb.findings.map((f) => { const [main, ...rest] = f.value.split(' ('); return `<tr><td><b>${esc(f.label)}</b><small>${esc(f.target)}${f.basis === 'research' ? ' · research norm' : ' · ASPARC target'}</small></td><td>${esc(main)}${rest.length ? `<small>(${esc(rest.join(' ('))}</small>` : ''}</td><td class="chipcell"><span class="chip" style="background:${STATUS[f.status][1]}">${STATUS[f.status][0]}</span></td></tr>`; }).join('')}</table>`
         : '';
       const hist = t.history.length
         ? `<h3>Your progress</h3><table>${[...t.history, { date: a.created_at, score: a.score, metric: rb.headline_metric ? `${rb.headline_metric.value}${rb.headline_metric.unit ? ' ' + rb.headline_metric.unit : ''}` : null, now: true }].map((h) => `<tr><td>${esc(fmtDate(h.date, false))}${'now' in h ? ' <b>(this test)</b>' : ''}</td><td class="num">${h.metric ? esc(h.metric) : h.score == null ? '–' : `${h.score}/100`}</td></tr>`).join('')}</table>`
@@ -90,10 +90,13 @@ main{max-width:760px;margin:-14px auto 0;padding:0 16px 40px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;text-decoration:none;color:#101820;background:#f7f9fc;border:1px solid #d9e1ea;border-radius:14px;padding:12px}
 .metric{min-width:110px;text-align:center;background:#eef3f9;border-radius:14px;padding:12px 10px}.metric .mv{font:800 2.2rem/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#14519c}.metric .mv span{font-size:1rem}
-.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.view{background:#f7f9fc;border:1px solid #d9e1ea;border-radius:12px;padding:10px 12px}.view h4{font-size:1.05rem;color:#14519c;margin-bottom:4px}.view td{font-size:.88rem;padding:6px 4px}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:560px){.views{grid-template-columns:1fr}}.view{background:#f7f9fc;border:1px solid #d9e1ea;border-radius:12px;padding:10px 12px}.view h4{font-size:1.05rem;color:#14519c;margin-bottom:4px}.view td{font-size:.88rem;padding:6px 4px}
 .thead{display:flex;gap:14px;align-items:center;margin-bottom:12px}
 video,.card img{width:100%;border-radius:12px;background:#0b1119;display:block}
-table{width:100%;border-collapse:collapse}td{padding:9px 6px;border-bottom:1px solid #e3eaf2;vertical-align:top}td small{display:block;color:#566474;font-size:.8rem}td.num{text-align:right;font-weight:700;white-space:nowrap}
+table{width:100%;border-collapse:collapse}td{padding:9px 6px;border-bottom:1px solid #e3eaf2;vertical-align:top}td small{display:block;color:#566474;font-size:.8rem}td.num{text-align:right;font-weight:700}
+table.res td:first-child{width:60%}table.res td.num{padding-left:12px}
+table.fnd td:first-child{width:40%}table.fnd td:nth-child(2){font-weight:600}td small{font-weight:400}td.chipcell{width:1%;white-space:nowrap;text-align:right}
+@media (max-width:560px){table.fnd,table.fnd tbody{display:block}table.fnd tr{display:grid;grid-template-columns:1fr auto;column-gap:10px;border-bottom:1px solid #e3eaf2;padding:8px 0}table.fnd td{border:0;padding:2px 6px;width:auto!important}table.fnd td:nth-child(2){grid-column:1/-1;grid-row:2;padding-top:4px}table.fnd td.chipcell{grid-column:2;grid-row:1}}
 .chip{color:#fff;border-radius:999px;padding:3px 10px;font-size:.8rem;font-weight:700;white-space:nowrap}
 ul.good li::marker{content:"✓  ";color:#1d8a55}ul.work li::marker{content:"→  ";color:#c2372f}ul{padding-left:22px;margin:0}li{margin-bottom:8px}
 .muted{color:#566474;font-size:.9rem}.wk{border-left:5px solid #f2a900;padding:4px 0 4px 14px;margin-bottom:14px}.wk h4{font-size:1.2rem}.wk ol{padding-left:20px;margin:8px 0 0}.dose{color:#14519c;font-weight:700}

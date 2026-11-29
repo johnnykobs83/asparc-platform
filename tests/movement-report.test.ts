@@ -215,6 +215,18 @@ describe('movement reports: one session, many tests', () => {
     assert.equal((await optInPOST(req('/api/movement/opt-in', { body: { token: tokenOf(second.link), choice: 'book' } }))).status, 404);
   });
 
+  it('emails the address on the client profile now, even if it changed after the test', async () => {
+    freshDb(RESEND);
+    const calls = mockFetch([[/POST https:\/\/api\.resend\.com\/emails/, () => ({ body: { id: 'em_1' } })]]);
+    const { cookie, c, report, add } = await startSession({ consent: false });
+    await add(goodSquat);
+    await db().update('customers', c.id, { email: 'sam.new@example.com', full_name: 'Samuel Player' });
+    const { fin } = await finish(cookie, report.id, true);
+    assert.equal(fin.email, 'sent');
+    assert.deepEqual((calls[0].body as { to: string[] }).to, ['sam.new@example.com']);
+    assert.equal((await db().get('movement_reports', report.id))!.athlete_name, 'Samuel Player');
+  });
+
   it('moves to another client profile, and only the owner can delete', async () => {
     const { cookie, report, add } = await startSession();
     const t = await add(goodSquat);

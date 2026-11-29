@@ -52,7 +52,16 @@ const pdfName = (r: Pick<MovementReport, 'athlete_name' | 'created_at'>) => `ASP
 async function getReport(id: string): Promise<MovementReport> {
   const r = await db().get('movement_reports', id);
   if (!r) throw new HttpError(404, 'Report not found');
-  return r;
+  return syncAthlete(r);
+}
+/** Keeps the report's name and email in step with the client profile (it may have been edited since the test). */
+async function syncAthlete(r: MovementReport): Promise<MovementReport> {
+  if (!r.customer_id) return r;
+  const c = await db().get('customers', r.customer_id);
+  if (!c || (c.full_name === r.athlete_name && c.email === r.athlete_email)) return r;
+  const patch = { athlete_name: c.full_name, athlete_email: c.email };
+  for (const t of await testsOf(r.id)) await db().update('movement_analyses', t.id, patch);
+  return (await db().update('movement_reports', r.id, patch))!;
 }
 async function getTest(id: string): Promise<MovementAnalysis> {
   const a = await db().get('movement_analyses', id);

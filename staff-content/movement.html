@@ -122,6 +122,16 @@ details.tips li{margin-bottom:4px}
   <h2>Testing session</h2>
   <span class="lbl">Athlete</span>
   <div id="athPicked" class="ev hidden"></div>
+  <div id="athEdit" class="hidden" style="margin-top:8px">
+    <div class="grid2">
+      <div><label class="lbl" for="eName">Full name</label><input id="eName" class="field" autocomplete="off"></div>
+      <div><label class="lbl" for="eDob">Date of birth</label><input id="eDob" class="field" type="date"></div>
+      <div><label class="lbl" for="eEmail">Email</label><input id="eEmail" class="field" type="email" inputmode="email" autocomplete="off"></div>
+      <div><label class="lbl" for="ePhone">Mobile</label><input id="ePhone" class="field" type="tel" inputmode="tel" autocomplete="off"></div>
+    </div>
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn small" id="eSave">Save profile</button><button type="button" class="btn small alt" id="eCancel">Cancel</button></div>
+    <p class="note" id="eNote" style="margin:6px 0 0"></p>
+  </div>
   <div id="athFind">
     <input id="cSearch" class="field" placeholder="Search clients by name, email or mobile" autocomplete="off">
     <div id="cResults" class="events" style="margin-top:6px"></div>
@@ -569,6 +579,7 @@ async function startPosture() {
   state.move = 'posture'; state.client = sess.client ? sess.client.full_name : ''; state.dirty = false; state.scale = 1; state.timingOnly = false; state.marks = []; state.auto = []; state.jumps = []; state.frames = []; state.dur = 0; state.pv = {};
   $('err').classList.add('hidden');
   try { state.height = readHeight(); } catch (e) { alert(e.message); return; }
+  saveDobToProfile($('hDob').value);
   const views = Object.keys(photos).filter((v) => photos[v]);
   if (views.length && !consent.checked) { alert('Tick the consent box first.'); return; }
   $('setup').classList.add('hidden'); $('work').classList.remove('hidden'); $('workTitle').textContent = 'Analysing posture'; setProg(0, views.length ? 'Loading the movement AI…' : 'Calculating…');
@@ -1098,8 +1109,12 @@ function ratingText(rb) { if (!rb) return ''; if (rb.score != null) return `${rb
 function athleteUi() {
   const c = sess.client, box = $('athPicked');
   $('athFind').classList.toggle('hidden', !!c); box.classList.toggle('hidden', !c);
-  if (c) { box.innerHTML = `<div><b>${esc(c.full_name)}</b><br><span>${esc([c.email, c.phone].filter(Boolean).join(' · ') || 'No email on file')}</span></div>${sess.done ? '' : '<button type="button">Change</button>'}`;
-    const b = box.querySelector('button'); if (b) b.onclick = () => { sess.client = null; athleteUi(); $('cSearch').focus(); }; $('client').value = c.full_name; }
+  if (c) {
+    const dob = c.date_of_birth ? new Date(c.date_of_birth + 'T00:00:00').toLocaleDateString('en-AU') : null;
+    box.innerHTML = `<div><b>${esc(c.full_name)}</b><br><span>${esc([c.email || 'No email on file', c.phone, dob ? 'DOB ' + dob : null].filter(Boolean).join(' · '))}</span></div><div style="display:flex;gap:4px"><button type="button" data-a="edit">Edit</button>${sess.done ? '' : '<button type="button" data-a="change">Change</button>'}</div>`;
+    box.querySelector('[data-a="edit"]').onclick = () => openEdit();
+    const b = box.querySelector('[data-a="change"]'); if (b) b.onclick = () => { sess.client = null; $('athEdit').classList.add('hidden'); athleteUi(); $('cSearch').focus(); };
+    $('client').value = c.full_name; }
   $('addTest').disabled = !c;
   $('sessNote').textContent = c ? `Each test saves to ${firstOf(c.full_name)}’s profile as soon as it’s analysed.` : 'Choose the athlete first. Each test saves to their profile as soon as it’s analysed.';
 }
@@ -1122,6 +1137,27 @@ $('cSave').onclick = async () => {
   try { const c = (await apiJson('/api/admin/clients', { body })).client; $('cNew').classList.add('hidden'); $('cNewBtn').textContent = '+ New client'; ['cName', 'cEmail', 'cPhone', 'cDob'].forEach((id) => ($(id).value = '')); await pickClient(c); }
   catch (e) { alert(e.message); } finally { $('cSave').disabled = false; }
 };
+// Edit the athlete's client profile without leaving the analyser.
+function openEdit() {
+  const c = sess.client; if (!c) return;
+  $('eName').value = c.full_name || ''; $('eEmail').value = c.email || ''; $('ePhone').value = c.phone || ''; $('eDob').value = c.date_of_birth || ''; $('eNote').textContent = '';
+  $('athEdit').classList.remove('hidden'); $('eEmail').focus();
+}
+$('eCancel').onclick = () => $('athEdit').classList.add('hidden');
+$('eSave').onclick = async () => {
+  const c = sess.client; if (!c) return;
+  const body = { full_name: $('eName').value.trim(), email: $('eEmail').value.trim() || null, phone: $('ePhone').value.trim() || null, date_of_birth: $('eDob').value || null };
+  if (body.full_name.length < 2) { $('eNote').textContent = 'Enter their full name.'; return; }
+  if (!body.email && !body.phone) { $('eNote').textContent = 'Keep an email or a mobile.'; return; }
+  $('eSave').disabled = true;
+  try { const r = await apiJson(`/api/admin/clients/${c.id}`, { method: 'PATCH', body }); sess.client = { ...c, ...(r.client || r.customer || body) }; $('athEdit').classList.add('hidden'); athleteUi(); }
+  catch (e) { $('eNote').textContent = e.message; } finally { $('eSave').disabled = false; }
+};
+/** A date of birth typed into a growth check is saved to the profile if it doesn't have one yet. */
+async function saveDobToProfile(dob) {
+  const c = sess.client; if (!c || !dob || c.date_of_birth) return;
+  try { await apiJson(`/api/admin/clients/${c.id}`, { method: 'PATCH', body: { date_of_birth: dob } }); sess.client = { ...c, date_of_birth: dob }; athleteUi(); } catch (e) {}
+}
 async function ensureReport() {
   if (sess.report) return sess.report;
   if (!sess.client) throw new Error('Choose the athlete first.');
@@ -1203,7 +1239,7 @@ async function loadServices() { if (servicesLoaded) return; servicesLoaded = tru
 // PDF
 let jsPDFLib = null;
 function loadJsPDF() { if (!jsPDFLib && window.jspdf) jsPDFLib = window.jspdf.jsPDF; if (jsPDFLib) return Promise.resolve(jsPDFLib); return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => { jsPDFLib = window.jspdf.jsPDF; res(jsPDFLib); }; sc.onerror = () => rej(new Error('Could not load the PDF maker. Check your connection.')); document.head.appendChild(sc); }); }
-const pdfText = (t) => String(t ?? '').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[✓✕★]/g, '').replace(/−/g, '-').replace(/[^\x00-\xFF–—‘’“”•…€]/g, '');
+const pdfText = (t) => String(t ?? '').replace(/≥\s*/g, 'at least ').replace(/≤\s*/g, 'up to ').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/đ/g, 'd').replace(/→/g, '->').replace(/[✓✕★]/g, '').replace(/−/g, '-').replace(/[^\x00-\xFF–—‘’“”•…€]/g, '');
 function blobToDataUrl(b) { return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
 async function logoData() { try { const r = await fetch('/brand/asparc-logo.jpg'); if (!r.ok) return null; return await blobToDataUrl(await r.blob()); } catch (e) { return null; } }
 /** One PDF for the whole session. comp = the compose response; frames = { testId: jpeg data URL }. The program is not included: the practitioner shares it separately. */
@@ -1214,7 +1250,7 @@ async function makePdf(comp, frames, athlete, link) {
   const BAND = { Excellent: GOOD, Good: ROYAL, Fair: [178, 106, 0], 'Needs work': BAD, 'Not rated': [138, 150, 163] };
   const ST = { good: ['Good', GOOD], fair: ['Fair', [178, 106, 0]], work: ['Work on', BAD], na: ['n/a', [138, 150, 163]] };
   const need = (h) => { if (y + h > 282) { doc.addPage(); y = 16; } };
-  const h2 = (t, col = ROYAL) => { need(16); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...col); doc.text(pdfText(t).toUpperCase(), M, y); y += 2; doc.setDrawColor(...GOLD); doc.setLineWidth(.8); doc.line(M, y, M + 18, y); y += 6; };
+  const h2 = (t, col = ROYAL) => { need(22); if (y > 30) y += 3; doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...col); doc.text(pdfText(t).toUpperCase(), M, y); y += 2; doc.setDrawColor(...GOLD); doc.setLineWidth(.8); doc.line(M, y, M + 18, y); y += 6; };
   const h3 = (t) => { need(10); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...NAVY); doc.text(pdfText(t).toUpperCase(), M, y); y += 5; };
   const para = (t, size = 10, col = INK, indent = 0, width = W - 2 * M) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(size); doc.setTextColor(...col); const lines = doc.splitTextToSize(pdfText(t), width - indent); lines.forEach((l) => { need(size * .45); doc.text(l, M + indent, y); y += size * .45; }); y += 1.5; };
   const bullets = (items, col) => items.forEach((t) => { need(6); doc.setFillColor(...col); doc.circle(M + 1.5, y - 1.2, 1, 'F'); para(t, 10, INK, 5); });
@@ -1260,22 +1296,47 @@ async function makePdf(comp, frames, athlete, link) {
     (rb.results || []).filter((r) => r.label !== 'Timing precision').slice(0, 9).forEach((r) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(r.label), tw * .58), tx, ry); doc.setTextColor(...ROYAL); doc.text(pdfText(r.value), W - M, ry, { align: 'right' }); ry += 4; if (r.note) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); const ls = doc.splitTextToSize(pdfText(r.note), tw); ls.slice(0, 2).forEach((l) => { doc.text(l, tx, ry); ry += 3.4; }); } ry += 1.6; });
     y = Math.max(top + (img ? ih : 0), ry) + 6;
     if (rb.findings.length) {
-      h3(rb.movement === 'posture' ? 'Alignment' : 'Technique');
-      doc.setFontSize(8); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', M, y); doc.text('RESULT', M + 82, y); doc.text('TARGET', M + 124, y); y += 2.5; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.5;
-      rb.findings.forEach((f) => { need(11); const [lab, col] = ST[f.status]; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(f.label), 76), M, y);
-        doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfText(f.value), 40), M + 82, y); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(doc.splitTextToSize(pdfText(f.target), 38), M + 124, y);
-        doc.setFillColor(...col); doc.roundedRect(W - M - 18, y - 3.6, 18, 5, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(lab.toUpperCase(), W - M - 9, y, { align: 'center' }); y += 9.5; });
+      // Table: every cell wraps inside its column and each row is as tall as its tallest cell, so nothing overlaps.
+      const C = { label: [M, 60], result: [M + 63, 52], target: [M + 118, 40] }, LH = 3.9, chipX = W - M - 18;
+      const rowsOf = (f) => {
+        const [main, ...rest] = pdfText(f.value).split(' (');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); const label = doc.splitTextToSize(pdfText(f.label), C.label[1]);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); const res = doc.splitTextToSize(main, C.result[1]);
+        doc.setFontSize(7.5); const detail = rest.length ? doc.splitTextToSize('(' + rest.join(' ('), C.result[1]) : [];
+        const target = doc.splitTextToSize(pdfText(f.target), C.target[1]);
+        return { label, res, detail, target, h: Math.max(label.length * LH, res.length * LH + detail.length * 3.3, target.length * 3.3, 5) + 4 };
+      };
+      const header = () => { doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', C.label[0], y); doc.text('RESULT', C.result[0], y); doc.text('TARGET', C.target[0], y); doc.text('RATING', W - M, y, { align: 'right' }); y += 2.2; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.6; };
+      const first = rowsOf(rb.findings[0]);
+      need(16 + first.h); h3(rb.movement === 'posture' ? 'Alignment' : 'Technique'); header();
+      rb.findings.forEach((f) => {
+        const r = rowsOf(f);
+        if (y + r.h > 282) { doc.addPage(); y = 16; header(); }
+        const [lab, col] = ST[f.status];
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...INK); r.label.forEach((l, k) => doc.text(l, C.label[0], y + k * LH));
+        doc.setFont('helvetica', 'normal'); r.res.forEach((l, k) => doc.text(l, C.result[0], y + k * LH));
+        doc.setFontSize(7.5); doc.setTextColor(...MUTED); r.detail.forEach((l, k) => doc.text(l, C.result[0], y + r.res.length * LH + k * 3.3));
+        r.target.forEach((l, k) => doc.text(l, C.target[0], y + k * 3.3));
+        doc.setFillColor(...col); doc.roundedRect(chipX, y - 3.6, 18, 5, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.text(lab.toUpperCase(), chipX + 9, y, { align: 'center' });
+        y += r.h; doc.setDrawColor(235, 240, 246); doc.setLineWidth(.2); doc.line(M, y - 4.2, W - M, y - 4.2);
+      });
+      y += 2;
     }
     if ((rb.views || []).length) {
-      h3('Measurements by view');
-      const colW = (W - 2 * M - 6) / 2;
+      // Two views side by side (front | back, then side: left | side: right); label left, value right, one line each.
+      const colW = (W - 2 * M - 8) / 2, RH = 4.5;
+      const pairH = (pair) => 7 + Math.max(...pair.map((v) => v.measures.length)) * RH + 4;
+      need(12 + pairH(rb.views.slice(0, 2))); h3('Measurements by view');
       for (let k = 0; k < rb.views.length; k += 2) {
-        const pair = rb.views.slice(k, k + 2), rows = Math.max(...pair.map((v) => v.measures.length));
-        need(8 + rows * 4.6);
+        const pair = rb.views.slice(k, k + 2); need(pairH(pair));
         const y0 = y;
-        pair.forEach((v, c) => { const x = M + c * (colW + 6); let yy = y0; doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...ROYAL); doc.text(pdfText(v.name).toUpperCase(), x, yy); yy += 4.6;
-          v.measures.forEach((m) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); doc.setTextColor(...INK); doc.text(pdfText(m.label), x, yy); doc.setFont('helvetica', 'bold'); doc.text(pdfText(m.value), x + colW, yy, { align: 'right' }); yy += 4.4; }); });
-        y = y0 + 6 + rows * 4.4 + 3;
+        pair.forEach((v, c) => {
+          const x = M + c * (colW + 8); let yy = y0;
+          doc.setFillColor(238, 243, 249); doc.roundedRect(x - 2, yy - 4.2, colW + 4, pairH(pair) - 2, 2, 2, 'F');
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...ROYAL); doc.text(pdfText(v.name).toUpperCase(), x, yy); yy += 5.5;
+          v.measures.forEach((m) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(...MUTED); doc.text(pdfText(m.label), x, yy); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK); doc.text(pdfText(m.value), x + colW, yy, { align: 'right' }); yy += RH; });
+        });
+        y = y0 + pairH(pair) + 1;
       }
     }
     if ((t.history || []).length) {
