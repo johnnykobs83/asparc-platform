@@ -162,6 +162,27 @@ details.tips li{margin-bottom:4px}
     <div class="events" id="events"></div>
   </div>
 
+  <div class="card" id="reportCard">
+    <h2>Create report</h2>
+    <p class="note" style="margin:-4px 0 12px">Scores this movement against ASPARC’s evidence-based rubric, writes the strengths and fixes, builds a 4-week program, makes a PDF, saves it to the client’s profile and can email them a private link.</p>
+    <label class="lbl" for="cSearch">Client profile</label>
+    <input id="cSearch" class="field" placeholder="Search clients by name or email" autocomplete="off">
+    <div id="cResults" class="events" style="margin-top:6px"></div>
+    <div id="cPicked" class="ev hidden" style="margin-top:6px"></div>
+    <div id="cNew" class="grid2 hidden" style="margin-top:8px">
+      <div><label class="lbl" for="cName">New client name</label><input id="cName" class="field"></div>
+      <div><label class="lbl" for="cEmail">Email</label><input id="cEmail" class="field" type="email" inputmode="email"></div>
+    </div>
+    <button type="button" class="btn small alt" id="cNewBtn" style="margin-top:8px">+ New client</button>
+    <div style="margin-top:12px"><label class="lbl" for="offer">Offer a coached program (optional)</label><select id="offer" class="field"><option value="">No paid option, just Book online</option></select></div>
+    <label class="check"><input type="checkbox" id="store"><span>The athlete (or parent/guardian) agreed to their video and report being stored securely by ASPARC and shared with them by private link.</span></label>
+    <label class="check" style="margin-top:-4px"><input type="checkbox" id="sendNow" checked><span>Email the report to the athlete now</span></label>
+    <button class="btn" id="makeReport" style="width:100%">Create report</button>
+    <div class="progress hidden" id="rBarBox"><i id="rBar"></i></div>
+    <p class="note" id="rNote"></p>
+    <div id="rDone" class="hidden"></div>
+  </div>
+
   <div class="card">
     <h2>Export</h2>
     <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
@@ -346,6 +367,9 @@ function showResults() {
   $('qDot').className = 'dot' + (good > .85 ? '' : good > .6 ? ' warn' : ' bad');
   $('qText').textContent = good > .85 ? `Good tracking in ${Math.round(good * 100)}% of frames.` : good > .6 ? `Fair tracking (${Math.round(good * 100)}% of frames). Check the angles against the video.` : `Poor tracking (${Math.round(good * 100)}% of frames). Re-film side-on with the whole body in frame.`;
   chipsInit(); go(state.auto[0] ? state.auto[0].i : 0); renderEvents(); drawChart();
+  $('mark').textContent = state.move === 'run' ? '★ Mark foot strike' : '★ Mark this frame';
+  if (state.client && !picked) { $('cSearch').value = state.client; $('cSearch').dispatchEvent(new Event('input')); }
+  loadServices(); $('rDone').classList.add('hidden'); $('rNote').textContent = state.move === 'run' ? 'Running: pause on each foot strike (the frame the foot first touches) and tap “Mark foot strike” so overstriding can be rated.' : '';
   window.scrollTo(0, 0);
 }
 segInit('mode', 'm', (m) => { state.mode = m; $('fig').classList.toggle('hidden', m !== 'fig'); vid.classList.toggle('hidden', m === 'fig'); ov.classList.toggle('hidden', m === 'fig'); draw(); });
@@ -470,7 +494,7 @@ function chartCursor() { const c = chart.querySelector('#cur'); if (!c) return; 
 function chartPick(e) { const r = chart.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * CW; const i = Math.round((x - PL) / (CW - PL - PR) * (state.frames.length - 1)); stop(); go(i); }
 chart.addEventListener('pointerdown', (e) => { chartPick(e); chart.setPointerCapture(e.pointerId); });
 chart.addEventListener('pointermove', (e) => { if (e.buttons) chartPick(e); });
-$('mark').onclick = () => { const n = state.marks.length + 1; state.marks.push({ i: state.idx, label: `Moment ${n}` }); renderEvents(); drawChart(); };
+$('mark').onclick = () => { const n = state.marks.length + 1; state.marks.push({ i: state.idx, label: state.move === 'run' ? `Foot strike ${n}` : `Moment ${n}` }); renderEvents(); drawChart(); };
 function summary(i) { const f = state.frames[i], ks = PRESET[state.move][state.view].slice(0, 3); return ks.map((k) => (f.m && isFinite(f.m[k]) ? `${METRIC[k].label} ${Math.round(f.m[k])}°` : '')).filter(Boolean).join(' · '); }
 function renderEvents() {
   const box = $('events'); box.innerHTML = '';
@@ -522,25 +546,184 @@ $('saveCsv').onclick = () => {
   state.frames.forEach((f) => rows.push([f.t.toFixed(3), ...ks.map((k) => (f.m && isFinite(f.m[k]) ? f.m[k].toFixed(1) : '')), ...ks.map((k) => (f.q && f.q[k] != null ? f.q[k].toFixed(2) : ''))].join(',')));
   share(new Blob([rows.join('\n')], { type: 'text/csv' }), fname('csv'));
 };
-$('saveClip').onclick = async () => {
-  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { $('exportNote').textContent = "This browser can't record a replay. Use Save image instead, or try Chrome or Safari."; return; }
-  stop(); const btn = $('saveClip'); btn.disabled = true; const old = btn.textContent;
+const canRecord = () => !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+async function makeReplay(onProgress, bitrate = 6e6) {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const ctx = c.getContext('2d');
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; const type = types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-  const rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined); const chunks = [];
+  const rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: bitrate } : undefined); const chunks = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise((r) => (rec.onstop = r));
   rec.start(250);
-  const slow = Math.round(1 / state.speed);
+  const slow = Math.max(1, Math.round(1 / state.speed));
   for (let i = 0; i < state.frames.length; i++) {
     if (state.mode !== 'fig') await seek(state.frames[i].t);
     for (let k = 0; k < slow; k++) { composeFrame(ctx, 1080, 1350, i); await new Promise((r) => setTimeout(r, 1000 / 30)); }
-    if (i % 5 === 0) btn.textContent = `Recording ${Math.round(i / state.frames.length * 100)}%`;
+    if (i % 5 === 0 && onProgress) onProgress(i / state.frames.length);
   }
-  rec.stop(); await done; btn.disabled = false; btn.textContent = old;
+  rec.stop(); await done;
   const mt = (rec.mimeType || type || 'video/webm').split(';')[0];
-  share(new Blob(chunks, { type: mt }), fname(mt.includes('mp4') ? 'mp4' : 'webm'));
   go(state.idx);
+  return new Blob(chunks, { type: mt });
+}
+$('saveClip').onclick = async () => {
+  if (!canRecord()) { $('exportNote').textContent = "This browser can't record a replay. Use Save image instead, or try Chrome or Safari."; return; }
+  stop(); const btn = $('saveClip'); btn.disabled = true; const old = btn.textContent;
+  const blob = await makeReplay((f) => (btn.textContent = `Recording ${Math.round(f * 100)}%`));
+  btn.disabled = false; btn.textContent = old;
+  share(blob, fname(blob.type.includes('mp4') ? 'mp4' : 'webm'));
+};
+
+// ---------- report: summary, PDF, upload, send ----------
+function peakIndex(key) { let bi = -1; state.frames.forEach((f, i) => { const v = f.m && f.m[key]; if (isFinite(v) && (f.q[key] ?? 0) > .5 && (bi < 0 || v > state.frames[bi].m[key])) bi = i; }); return bi; }
+function maxOf(key, abs) { let m = null; for (const f of state.frames) { const v = f.m && f.m[key]; if (!isFinite(v) || (f.q[key] ?? 0) < .5) continue; const x = abs ? Math.abs(v) : v; if (m == null || x > m) m = x; } return m; }
+function meanOf(key) { let s = 0, n = 0; for (const f of state.frames) { const v = f.m && f.m[key]; if (isFinite(v) && (f.q[key] ?? 0) > .5) { s += v; n++; } } return n ? s / n : null; }
+const rnd = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10);
+function buildSummary() {
+  const s = { movement: state.move, view: state.view, duration_s: Math.round(state.dur * 100) / 100, quality: Math.round((state.quality || 0) * 100) / 100 };
+  if (state.view === 'side') {
+    const pk = peakIndex(PRESET[state.move].peak), F = pk >= 0 ? state.frames[pk] : null, at = (k) => (F && F.m && (F.q[k] ?? 0) > .4 ? rnd(F.m[k]) : null);
+    s.side = { peakKnee: state.move === 'hinge' ? at('knee') : rnd(maxOf('knee')), peakHip: rnd(maxOf('hip')), trunkAtPeak: at('trunk'), shinAtPeak: at('shin'), ankleAtPeak: at('ankle'), meanTrunk: rnd(meanOf('trunk')),
+      strikes: state.move === 'run' ? state.marks.map((m) => state.frames[m.i]).filter((f) => f.m && isFinite(f.m.shin)).map((f) => ({ shin: rnd(f.m.shin), knee: rnd(f.m.knee) ?? 0, trunk: rnd(f.m.trunk) ?? 0 })) : [] };
+  } else {
+    s.front = { maxFppaL: rnd(maxOf('fppaL')), maxFppaR: rnd(maxOf('fppaR')), maxPelvis: rnd(maxOf('pelvis', true)), maxTrunkSide: rnd(maxOf('tlean', true)) };
+  }
+  return s;
+}
+function momentsList() {
+  const ks = PRESET[state.move][state.view];
+  return [...state.auto, ...state.marks].slice(0, 20).map((e) => { const f = state.frames[e.i], v = {}; ks.forEach((k) => (v[k] = f.m && isFinite(f.m[k]) ? rnd(f.m[k]) : null)); return { label: e.label.slice(0, 60), t: Math.round(f.t * 100) / 100, values: v }; });
+}
+// client picker
+let picked = null, newMode = false;
+async function apiJson(path, opts = {}) {
+  const r = await fetch(path, { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: opts.body ? { 'Content-Type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const msg = j.error || (j.issues && j.issues[0] && j.issues[0].message) || `Request failed (${r.status})`; throw new Error(r.status === 401 ? 'You’ve been signed out. Sign in to the dashboard again.' : msg); }
+  return j;
+}
+function showPicked() {
+  const box = $('cPicked');
+  if (!picked) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden'); box.innerHTML = `<div><b></b><br><span></span></div><button type="button">Change</button>`;
+  box.querySelector('b').textContent = picked.full_name; box.querySelector('span').textContent = picked.email || 'No email on file';
+  box.querySelector('button').onclick = () => { picked = null; showPicked(); $('cSearch').classList.remove('hidden'); $('cSearch').focus(); };
+  $('cSearch').classList.add('hidden'); $('cResults').innerHTML = '';
+}
+let sTimer = 0;
+$('cSearch').addEventListener('input', (e) => { clearTimeout(sTimer); const q = e.target.value.trim(); if (q.length < 2) { $('cResults').innerHTML = ''; return; }
+  sTimer = setTimeout(async () => { try { const j = await apiJson(`/api/admin/clients?q=${encodeURIComponent(q)}&limit=6`); const box = $('cResults'); box.innerHTML = '';
+    (j.clients || []).forEach((c) => { const d = document.createElement('div'); d.className = 'ev'; d.innerHTML = '<div><b></b><br><span></span></div><button type="button">Choose</button>'; d.querySelector('b').textContent = c.full_name; d.querySelector('span').textContent = c.email || ''; d.querySelector('button').onclick = () => { picked = c; newMode = false; $('cNew').classList.add('hidden'); showPicked(); }; box.appendChild(d); });
+    if (!(j.clients || []).length) box.innerHTML = '<p class="note">No match. Use “+ New client”.</p>'; } catch (err) { $('cResults').innerHTML = `<p class="note">${err.message}</p>`; } }, 250); });
+$('cNewBtn').onclick = () => { newMode = !newMode; picked = null; showPicked(); $('cSearch').classList.toggle('hidden', newMode); $('cNew').classList.toggle('hidden', !newMode); if (newMode) { $('cName').value = state.client || ''; $('cName').focus(); } $('cNewBtn').textContent = newMode ? 'Search existing clients instead' : '+ New client'; };
+let servicesLoaded = false;
+async function loadServices() { if (servicesLoaded) return; servicesLoaded = true; try { const j = await apiJson('/api/admin/services'); (j.services || []).filter((x) => x.payment_link_url).forEach((x) => { const o = document.createElement('option'); o.value = x.id; o.textContent = `${x.name}${x.price_cents ? ` · $${Math.round(x.price_cents / 100)}` : ''}`; $('offer').appendChild(o); }); } catch (e) {} }
+// PDF
+let jsPDFLib = null;
+function loadJsPDF() { if (!jsPDFLib && window.jspdf) jsPDFLib = window.jspdf.jsPDF; if (jsPDFLib) return Promise.resolve(jsPDFLib); return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => { jsPDFLib = window.jspdf.jsPDF; res(jsPDFLib); }; sc.onerror = () => rej(new Error('Could not load the PDF maker. Check your connection.')); document.head.appendChild(sc); }); }
+const pdfText = (t) => String(t ?? '').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[✓✕★]/g, '').replace(/−/g, '-').replace(/[^\x00-\xFF–—‘’“”•…€]/g, '');
+function blobToDataUrl(b) { return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
+async function logoData() { try { const r = await fetch('/brand/asparc-logo.jpg'); if (!r.ok) return null; return await blobToDataUrl(await r.blob()); } catch (e) { return null; } }
+async function makePdf(res, frameJpg, athlete) {
+  const JsPDF = await loadJsPDF(); const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M = 14, rb = res.rubric, nr = res.narrative; let y = 0;
+  const NAVY = [11, 47, 99], ROYAL = [20, 81, 156], INK = [16, 24, 32], MUTED = [86, 100, 116], GOLD = [242, 169, 0];
+  const BAND = { Excellent: [29, 138, 85], Good: ROYAL, Fair: [178, 106, 0], 'Needs work': [194, 55, 47], 'Not rated': [138, 150, 163] };
+  const ST = { good: ['Good', [29, 138, 85]], fair: ['Fair', [178, 106, 0]], work: ['Work on', [194, 55, 47]], na: ['n/a', [138, 150, 163]] };
+  const need = (h) => { if (y + h > 284) { doc.addPage(); y = 16; } };
+  const h2 = (t) => { need(14); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...ROYAL); doc.text(pdfText(t).toUpperCase(), M, y); y += 2; doc.setDrawColor(...GOLD); doc.setLineWidth(.8); doc.line(M, y, M + 18, y); y += 6; };
+  const para = (t, size = 10, col = INK, indent = 0) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(size); doc.setTextColor(...col); const lines = doc.splitTextToSize(pdfText(t), W - 2 * M - indent); lines.forEach((l) => { need(size * .45); doc.text(l, M + indent, y); y += size * .45; }); y += 1.5; };
+  const bullets = (items, col) => items.forEach((t) => { need(6); doc.setFillColor(...col); doc.circle(M + 1.5, y - 1.2, 1, 'F'); para(t, 10, INK, 5); });
+  // header
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 38, 'F');
+  const logo = await logoData(); if (logo) { doc.setFillColor(255, 255, 255); doc.roundedRect(M - 1, 7, 26, 24, 2, 2, 'F'); doc.addImage(logo, 'JPEG', M, 8, 24, 22); }
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(19); doc.text('MOVEMENT ANALYSIS REPORT', M + 30, 18);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(207, 224, 245);
+  doc.text(pdfText(`${athlete} · ${rb.name} · ${state.view === 'side' ? 'side-on' : 'front-on'} · ${new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}`), M + 30, 26);
+  y = 48;
+  // score block + key frame
+  const bc = BAND[rb.band] || ROYAL;
+  doc.setFillColor(...bc); doc.roundedRect(M, y, 52, 40, 3, 3, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(34); doc.text(rb.score == null ? '-' : String(rb.score), M + 26, y + 20, { align: 'center' });
+  doc.setFontSize(10); doc.text('OUT OF 100', M + 26, y + 27, { align: 'center' }); doc.setFontSize(12); doc.text(pdfText(rb.band).toUpperCase(), M + 26, y + 35, { align: 'center' });
+  if (frameJpg) { const iw = 62, ih = iw * 1350 / 1080; doc.addImage(frameJpg, 'JPEG', W - M - iw, y, iw, ih); }
+  const tx = M + 58, tw = frameJpg ? W - 2 * M - 58 - 66 : W - 2 * M - 58;
+  doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); let ty = y + 5; doc.splitTextToSize(pdfText(nr.headline), tw).forEach((l) => { doc.text(l, tx, ty); ty += 5.5; });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED); ty += 1; doc.splitTextToSize(pdfText(nr.summary), tw).forEach((l) => { doc.text(l, tx, ty); ty += 4.3; });
+  y = Math.max(y + 46, ty + 4, frameJpg ? y + 62 * 1350 / 1080 + 6 : 0);
+  // measurements
+  h2('Your measurements');
+  doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', M, y); doc.text('RESULT', M + 82, y); doc.text('TARGET', M + 124, y); y += 2.5; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.5;
+  (rb.findings.length ? rb.findings : []).forEach((f) => { need(10); const [lab, col] = ST[f.status]; doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(f.label), 76), M, y);
+    doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfText(f.value), 40), M + 82, y); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(doc.splitTextToSize(pdfText(f.target), 38), M + 124, y);
+    doc.setFillColor(...col); doc.roundedRect(W - M - 18, y - 3.6, 18, 5, 2, 2, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(lab.toUpperCase(), W - M - 9, y, { align: 'center' }); y += 9; });
+  if (!rb.findings.length) para('No rating for this movement and view. The angles are shown in the app.', 10, MUTED);
+  y += 2; h2('What you do well'); bullets(nr.strengths.length ? nr.strengths : ['Keep filming side-on with your whole body in frame so we can rate more of your movement.'], [29, 138, 85]);
+  h2('What to work on'); bullets((nr.improvements.length ? nr.improvements : rb.cons).length ? (nr.improvements.length ? nr.improvements : rb.cons) : ['Nothing major flagged. Keep building strength and keep this pattern under load and speed.'], [194, 55, 47]);
+  h2('Why it matters: the research');
+  rb.findings.filter((f) => f.status !== 'na').forEach((f) => { const ref = (rb.refs.find((r) => r.key === f.ref) || {}).text || ''; bullets([`${f.why} (${ref.split('.')[0]})`], ROYAL); });
+  rb.research.forEach((x) => bullets([`${x.text} (${((rb.refs.find((r) => r.key === x.ref) || {}).text || '').split('.')[0]})`], ROYAL));
+  if (rb.program.length) {
+    h2('Your 4-week program');
+    rb.program.forEach((w) => { need(12); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(pdfText(w.weeks.toUpperCase()), M, y); y += 4.5; para(w.focus, 9, MUTED);
+      w.items.forEach((it) => { need(11); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(it.name), M + 3, y); doc.setTextColor(...ROYAL); doc.text(pdfText(it.dose), W - M, y, { align: 'right' }); y += 4.2; para(it.cue, 8.5, MUTED, 3); }); y += 2; });
+    need(26); doc.setFillColor(238, 243, 249); doc.roundedRect(M, y, W - 2 * M, 22, 3, 3, 'F'); doc.setTextColor(...ROYAL); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Opt in, book or get coached', M + 5, y + 7);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...INK); doc.text('Open your private report to opt in to this program, book a session, or start a coached program.', M + 5, y + 13);
+    if (res.link) { doc.setTextColor(...ROYAL); doc.textWithLink('Open my report', M + 5, y + 19, { url: res.link }); }
+    y += 28;
+  }
+  h2('How this was measured'); rb.limits.forEach((l) => para('• ' + l, 8.5, MUTED));
+  h2('References'); rb.refs.forEach((r, i) => para(`${i + 1}. ${r.text}`, 7.5, MUTED));
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(pdfText(`ASPARC · Australian Sports Performance & Rehabilitation Centre · asparc.com.au · Page ${i} of ${pages}`), W / 2, 292, { align: 'center' }); }
+  return doc.output('blob');
+}
+async function putFile(u, blob) {
+  const form = new FormData(); form.append('cacheControl', '3600'); form.append('', blob);
+  const r = await fetch(u.url, { method: 'PUT', headers: u.headers || {}, body: form, credentials: u.url.startsWith('/') ? 'same-origin' : 'omit' });
+  if (!r.ok) throw new Error(`Upload failed (${r.status}). Check your connection and try again.`);
+}
+function frameJpegAtPeak() { return new Promise(async (res) => { const pk = state.auto[0] ? state.auto[0].i : state.idx; go(pk); await seek(state.frames[pk].t); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; composeFrame(c.getContext('2d'), 1080, 1350, pk); c.toBlob((b) => res(b), 'image/jpeg', .85); }); }
+const rProg = (f, t) => { $('rBarBox').classList.remove('hidden'); $('rBar').style.width = Math.round(f * 100) + '%'; $('rNote').textContent = t; };
+$('makeReport').onclick = async () => {
+  stop(); const btn = $('makeReport'); btn.disabled = true; $('rDone').classList.add('hidden');
+  try {
+    let customer = picked;
+    if (newMode) {
+      const name = $('cName').value.trim(), email = $('cEmail').value.trim();
+      if (name.length < 2) throw new Error('Enter the new client’s name.');
+      if (!email) throw new Error('Enter an email for the new client (needed to send the report).');
+      rProg(.03, 'Adding the client…'); customer = (await apiJson('/api/admin/clients', { body: { full_name: name, email } })).client; picked = customer; newMode = false; $('cNew').classList.add('hidden'); showPicked();
+    }
+    const athlete = customer ? customer.full_name : (state.client || '').trim();
+    if (!athlete || athlete.length < 2) throw new Error('Choose a client profile (or add a new client) first.');
+    const store = $('store').checked, send = $('sendNow').checked;
+    if (send && !(customer && customer.email)) throw new Error('This client has no email. Add one to their profile, or untick “Email the report”.');
+    if (send && !store) throw new Error('To email a report link, tick the storage consent box.');
+    const willVideo = store && canRecord();
+    const replayType = willVideo && MediaRecorder.isTypeSupported('video/mp4') ? 'mp4' : 'webm';
+    rProg(.08, 'Scoring and writing the analysis…');
+    const res = await apiJson('/api/admin/movement', { body: { customer_id: customer ? customer.id : null, athlete_name: athlete, athlete_email: customer ? customer.email : null, summary: buildSummary(), moments: momentsList(), offer_service_id: $('offer').value || null, storage_consent: store, video_type: replayType } });
+    rProg(.2, 'Making the key frame…'); const frame = await frameJpegAtPeak();
+    rProg(.25, 'Making the PDF…'); const pdf = await makePdf(res, await blobToDataUrl(frame), athlete);
+    if (store && res.uploads.pdf) {
+      rProg(.32, 'Uploading the PDF…'); await putFile(res.uploads.pdf, pdf); await putFile(res.uploads.frame, frame);
+      if (willVideo && res.uploads.video) {
+        const vid = await makeReplay((f) => rProg(.35 + f * .45, `Recording the slow-motion replay… ${Math.round(f * 100)}%`), 4e6);
+        rProg(.82, 'Uploading the video…'); await putFile(res.uploads.video, vid);
+      }
+    }
+    rProg(.92, send ? 'Emailing the athlete…' : 'Saving…');
+    const fin = await apiJson(`/api/admin/movement/${res.analysis.id}/finalize`, { body: { send_email: send } });
+    rProg(1, '');
+    $('rBarBox').classList.add('hidden');
+    const box = $('rDone'); box.classList.remove('hidden');
+    const emailMsg = { sent: `Emailed to ${customer && customer.email}.`, not_configured: 'Email isn’t set up on the website, so copy the link and send it yourself.', failed: 'The email didn’t send. Copy the link and send it yourself.', no_email: 'No email on file.', not_requested: '' }[fin.email] || '';
+    box.innerHTML = `<div class="ev" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>${res.rubric.score == null ? 'Saved' : `${res.rubric.score}/100 · ${res.rubric.band}`}</b><br><span>${customer ? 'Saved to ' + customer.full_name.replace(/</g, '') + '’s profile. ' : ''}${emailMsg}</span></div>
+      <div class="btns"><a class="btn small" target="_blank" rel="noopener" href="${fin.link}">Open report</a><button type="button" class="btn small alt" id="copyLink">Copy link</button><button type="button" class="btn small alt" id="sharePdf">Save or share PDF</button></div></div>`;
+    $('copyLink').onclick = async () => { try { await navigator.clipboard.writeText(fin.link); $('copyLink').textContent = 'Copied'; } catch (e) { prompt('Copy this link', fin.link); } };
+    $('sharePdf').onclick = () => share(pdf, fname('pdf'));
+  } catch (e) {
+    $('rBarBox').classList.add('hidden'); $('rNote').textContent = (e && e.message) || String(e);
+  } finally { btn.disabled = false; }
 };
 window.__mv = { state, start, compute };
 </script>
