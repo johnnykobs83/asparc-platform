@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { POST as createPOST } from '../app/api/admin/movement/route';
-import { POST as finalizePOST } from '../app/api/admin/movement/[id]/finalize/route';
-import { GET as reportGET } from '../app/report/movement/[token]/route';
 import { evaluate, maturityOffset, MovementSummary } from '../lib/movement/rubric';
 import { db } from '../lib/db';
-import { adminCookie, ctx, freshDb, req } from './helpers';
+import { adminCookie, freshDb } from './helpers';
+import { movementSession } from './movement-helpers';
 
 const base = { movement: 'posture', view: 'front', duration_s: 0, quality: 0.9, scale: 1 } as const;
 
@@ -29,7 +27,7 @@ describe('standing posture and height', () => {
     const r = evaluate(s);
     const f = (k: string) => r.findings.find((x) => x.key === k)!;
     assert.equal(f('shoulders').status, 'fair', 'mean of front 4° and back 3°');
-    assert.ok(f('shoulders').value.startsWith('left higher by 4°') && f('shoulders').value.includes('front 4° · back 3°'));
+    assert.ok(f('shoulders').value.startsWith('left higher by 4°') && f('shoulders').value.includes('average of the front and back photos'), f('shoulders').value);
     assert.equal(f('knee_align').status, 'work');
     assert.equal(f('head_fwd').status, 'fair');
     assert.equal(f('knee_sag').status, 'fair');
@@ -56,22 +54,24 @@ describe('standing posture and height', () => {
 
   it('rejects a sitting height measured from the floor without the bench', () => {
     assert.throws(() => MovementSummary.parse({ ...base, posture: { height: { standing_cm: 160, sitting_cm: 125 } } }));
+    assert.throws(() => MovementSummary.parse({ ...base, posture: { height: { standing_cm: 164, sitting_cm: 100 } } }), 'a 61% ratio is a floor measurement');
   });
 
   it('tracks growth between checks on the client profile', async () => {
     freshDb();
     const c = await db().insert('customers', { full_name: 'Riley Junior', email: 'riley@example.com', source: 'walk_in' });
     const cookie = await adminCookie('staff');
-    const make = async (cm: number) =>
-      (await (await createPOST(req('/api/admin/movement', { cookie, body: { customer_id: c.id, athlete_name: 'Riley Junior', storage_consent: false, summary: { ...base, view: 'side', posture: { height: { standing_cm: cm, sitting_cm: 78, age_y: 12.6, sex: 'F' } } } } }))).json()) as { analysis: { id: string; created_at: string }; rubric: { results: { label: string; value: string }[] } };
+    const make = async (cm: number) => {
+      const sess = await movementSession(cookie, c.id);
+      return { sess, t: await sess.add({ ...base, view: 'side', posture: { height: { standing_cm: cm, sitting_cm: 78, age_y: 12.6, sex: 'F' } } }) };
+    };
     const first = await make(150);
     // pretend the first check was 6 months ago
-    await db().update('movement_analyses', first.analysis.id, { created_at: new Date(Date.now() - 182.6 * 864e5).toISOString() });
+    await db().update('movement_analyses', first.t.test.id, { created_at: new Date(Date.now() - 182.6 * 864e5).toISOString() });
     const second = await make(154);
-    const g = second.rubric.results.find((x) => x.label === 'Growth since last measure')!;
+    const g = second.t.rubric.results.find((x) => x.label === 'Growth since last measure')!;
     assert.equal(g.value, '+4.0 cm');
-    const fin = (await (await finalizePOST(req('/x', { cookie, body: {} }), ctx(second.analysis.id))).json()) as { link: string };
-    const html = await (await reportGET(req('/r'), { params: Promise.resolve({ token: fin.link.split('/report/movement/')[1] }) })).text();
-    assert.ok(html.includes('Standing posture') && html.includes('Your progress') && html.includes('150 cm') && html.includes('154 cm'));
+    const html = await second.sess.finishHtml();
+    assert.ok(html.includes('Your progress') && html.includes('150 cm') && html.includes('154 cm'));
   });
 });

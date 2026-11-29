@@ -688,6 +688,37 @@ export interface MovementAnalysis {
   viewed_at: Iso | null;
   opted_in_at: Iso | null;
   opt_in_choice: 'program' | 'book' | 'paid' | null;
+  /** The report (testing session) this test belongs to (migration 000018). */
+  report_id: Uuid | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+/** One report per testing session: several tests for one athlete, one link, one PDF. */
+export interface MovementReport {
+  id: Uuid;
+  customer_id: Uuid | null;
+  athlete_name: string;
+  athlete_email: string | null;
+  status: 'draft' | 'ready';
+  narrative: Record<string, unknown>;
+  /** The suggested program, seen only by staff. */
+  program: unknown[];
+  /** What a practitioner chose to share with the athlete (null until shared). */
+  program_shared: unknown[] | null;
+  program_shared_at: Iso | null;
+  program_shared_by: string | null;
+  offer_service_id: Uuid | null;
+  storage_consent: boolean;
+  pdf_path: string | null;
+  thumb_path: string | null;
+  share_nonce: string | null;
+  share_expires_at: Iso | null;
+  emailed_at: Iso | null;
+  viewed_at: Iso | null;
+  opted_in_at: Iso | null;
+  opt_in_choice: 'program' | 'book' | 'paid' | null;
   created_by: string | null;
   created_at: Iso;
   updated_at: Iso;
@@ -727,5 +758,6 @@ export interface Tables {
   client_invoices: ClientInvoice;
   members: Member;
   movement_analyses: MovementAnalysis;
+  movement_reports: MovementReport;
 }
 export type TableName = keyof Tables;

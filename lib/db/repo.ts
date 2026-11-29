@@ -161,6 +161,11 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   movement_analyses: {
     customer_id: null, athlete_email: null, duration_s: 0, quality: 0, summary: {}, moments: [], rubric: {}, narrative: {}, score: null, band: 'Not rated',
     offer_service_id: null, storage_consent: false, video_path: null, pdf_path: null, thumb_path: null, share_nonce: null, share_expires_at: null,
+    emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null, report_id: null, created_by: null,
+  },
+  movement_reports: {
+    customer_id: null, athlete_email: null, status: 'draft', narrative: {}, program: [], program_shared: null, program_shared_at: null, program_shared_by: null,
+    offer_service_id: null, storage_consent: false, pdf_path: null, thumb_path: null, share_nonce: null, share_expires_at: null,
     emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null, created_by: null,
   },
   members: {
@@ -174,6 +179,7 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'admin_users',
   'customers',
   'movement_analyses',
+  'movement_reports',
   'conversations',
   'leads',
   'services',

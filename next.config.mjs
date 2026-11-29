@@ -21,6 +21,12 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Movement Analysis takes posture photos with the phone camera inside the page.
+      // Listed after the site-wide headers so this Permissions-Policy wins for this page only.
+      {
+        source: '/admin/tools/movement',
+        headers: [{ key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' }],
+      },
       // Members area: private to signed-in members – never indexed or shared-cached.
       {
         source: '/report/:path*',

@@ -1,20 +1,24 @@
-import { z } from 'zod';
 import { handler, json, readJson, requireAdmin } from '@/lib/http/respond';
-import { attachToClient, deleteAnalysis } from '@/lib/movement/service';
+import { deleteReport, reportDetail, updateReport } from '@/lib/movement/service';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Attach to (or detach from) a client profile. */
-export const PATCH = handler(async (req, { params }: Ctx) => {
+/** One report with its tests and the suggested (staff-only) program. */
+export const GET = handler(async (req, { params }: Ctx) => {
   await requireAdmin(req, 'movement:use');
-  const { customer_id } = z.object({ customer_id: z.string().uuid().nullable() }).parse(await readJson(req));
-  return json({ analysis: await attachToClient((await params).id, customer_id) });
+  return json(await reportDetail((await params).id));
 });
 
-/** Deletes the analysis and its stored video and report. Owner only. */
+/** Change the athlete, storage consent or paid offer. */
+export const PATCH = handler(async (req, { params }: Ctx) => {
+  await requireAdmin(req, 'movement:use');
+  return json({ report: await updateReport((await params).id, await readJson(req, 4_000)) });
+});
+
+/** Deletes the report, its tests and every stored video, image and PDF. Owner only. */
 export const DELETE = handler(async (req, { params }: Ctx) => {
   await requireAdmin(req, 'data:delete');
-  await deleteAnalysis((await params).id);
+  await deleteReport((await params).id);
   return json({ ok: true });
 });

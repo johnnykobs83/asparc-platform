@@ -86,7 +86,7 @@ export const MovementSummary = z.object({
           age_y: z.number().min(4).max(100).nullable().optional(),
           sex: z.enum(['M', 'F']).nullable().optional(),
         })
-        .refine((h) => h.sitting_cm == null || h.sitting_cm < h.standing_cm * 0.7, { message: 'Sitting height should be top of head to the seat (about half of standing height).' })
+        .refine((h) => h.sitting_cm == null || (h.sitting_cm / h.standing_cm >= 0.45 && h.sitting_cm / h.standing_cm <= 0.6), { message: 'Sitting height should be from the top of the head to the seat: usually about half of standing height. If you measured from the floor, take off the bench height.' })
         .optional(),
     })
     .optional(),
@@ -468,9 +468,16 @@ const deg = (v: number) => `${Math.round(Math.abs(v))}°`;
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 /** Same measure from more than one photo (front and back, or left and right side): averaged, and each shown. */
+/**
+ * Opposite photos (front and back, left and right side) are averaged: a phone that isn't held level tilts
+ * the picture the same way in both, which reads as opposite errors that cancel out in the average.
+ */
 function both(views: [string, PView | undefined][], key: keyof PView) {
   const got = views.filter(([, v]) => v && v[key] != null && isFinite(v[key] as number)) as [string, PView][];
-  return { v: mean(got.map(([, v]) => v[key])), detail: got.map(([n, v]) => `${n} ${Math.round(v[key] as number)}°`).join(' · ') };
+  const vals = got.map(([, v]) => v[key] as number);
+  const spread = vals.length > 1 ? Math.max(...vals) - Math.min(...vals) : 0;
+  const detail = vals.length > 1 ? `average of the ${got.map(([n]) => n).join(' and ')} photos${spread > 8 ? `; they differ by ${Math.round(spread)}°, so check the phone was level` : ''}` : '';
+  return { v: mean(vals), detail };
 }
 const level = (v: number, hi: string, lo: string) => (Math.abs(v) < 1 ? 'level' : `${v > 0 ? hi : lo} by ${deg(v)}`);
 
@@ -480,7 +487,7 @@ function postureFindings(p: NonNullable<MovementSummary['posture']>): Finding[] 
   const add = (m: { v: number | null; detail: string }, f: Omit<Finding, 'value' | 'status'> & { fmt: (v: number) => string; good: (x: number) => boolean; fair: (x: number) => boolean }) => {
     if (m.v == null) return;
     const { fmt, good, fair, ...rest } = f;
-    out.push({ ...rest, value: `${fmt(m.v)}${m.detail.includes('·') ? ` (${m.detail})` : ''}`, status: grade(m.v, good, fair) });
+    out.push({ ...rest, value: `${fmt(m.v)}${m.detail ? ` (${m.detail})` : ''}`, status: grade(m.v, good, fair) });
   };
   const SYM = 'Small left–right differences are normal and within measurement error; larger ones are worth checking and training.';
   add(both(cor, 'headTilt'), { key: 'head_tilt', label: 'Head level', target: 'within 3° good · 3–6° fair', basis: 'coaching', fmt: (v) => level(v, 'tilted left', 'tilted right'), good: (x) => Math.abs(x) <= 3, fair: (x) => Math.abs(x) <= 6, why: 'In ideal standing alignment the head sits level and centred over the body. ' + SYM, ref: 'kendall05', strength: 'Head sits level and centred.', improve: 'The head tilts to one side: check it in a mirror and build neck and upper-back endurance.', exercises: ['chin_tuck', 'band_pull'] });

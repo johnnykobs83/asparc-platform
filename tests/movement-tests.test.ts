@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { POST as createPOST } from '../app/api/admin/movement/route';
-import { POST as finalizePOST } from '../app/api/admin/movement/[id]/finalize/route';
-import { GET as reportGET } from '../app/report/movement/[token]/route';
 import { evaluate, fitSprint, jumpHeightCm } from '../lib/movement/rubric';
 import { db } from '../lib/db';
-import { adminCookie, ctx, freshDb, req } from './helpers';
+import { adminCookie, freshDb } from './helpers';
+import { movementSession } from './movement-helpers';
 
 /** Split times from the sprint model itself, so the fit must recover vmax and tau. */
 const splits = (vmax: number, tau: number, cones: number[]) =>
@@ -67,16 +65,12 @@ describe('progress over time on the report', () => {
   it('a second test shows the first in "Your progress"', async () => {
     const c = await db().insert('customers', { full_name: 'Jordan Athlete', email: 'jordan@example.com', source: 'walk_in' });
     const cookie = await adminCookie('staff');
-    const make = async (flight: number) => {
-      const r = (await (await createPOST(req('/api/admin/movement', { cookie, body: { customer_id: c.id, athlete_name: 'Jordan Athlete', storage_consent: false, summary: { movement: 'jump', view: 'side', duration_s: 3, quality: 0.9, scale: 8, jump: { kind: 'cmj', jumps: [{ flight_s: flight }] } } } }))).json()) as { analysis: { id: string }; history: unknown[] };
-      return r;
-    };
-    const first = await make(0.5);
-    assert.equal(first.history.length, 0);
-    const second = await make(0.55);
-    assert.equal(second.history.length, 1);
-    const fin = (await (await finalizePOST(req('/x', { cookie, body: {} }), ctx(second.analysis.id))).json()) as { link: string };
-    const html = await (await reportGET(req('/r'), { params: Promise.resolve({ token: fin.link.split('/report/movement/')[1] }) })).text();
-    assert.ok(html.includes('Your progress') && html.includes('30.7 cm') && html.includes('37.1 cm') && html.includes('Your results'));
+    const summary = (flight: number) => ({ movement: 'jump', view: 'side', duration_s: 3, quality: 0.9, scale: 8, jump: { kind: 'cmj', jumps: [{ flight_s: flight }] } });
+    const s1 = await movementSession(cookie, c.id);
+    assert.equal((await s1.add(summary(0.5))).history.length, 0);
+    const s2 = await movementSession(cookie, c.id);
+    assert.equal((await s2.add(summary(0.55))).history.length, 1);
+    const html = await s2.finishHtml();
+    assert.ok(html.includes('Your progress') && html.includes('30.7 cm') && html.includes('37.1 cm') && html.includes('Results'));
   });
 });
