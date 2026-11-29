@@ -11,7 +11,7 @@ import { z } from 'zod';
  * targets are ASPARC coaching standards informed by the cited research.
  */
 
-export const MOVEMENTS = ['squat', 'run', 'land', 'slsq', 'hinge', 'jump', 'djump', 'sprint', 'custom'] as const;
+export const MOVEMENTS = ['squat', 'run', 'land', 'slsq', 'hinge', 'jump', 'djump', 'sprint', 'posture', 'custom'] as const;
 export type MovementKey = (typeof MOVEMENTS)[number];
 export const MOVEMENT_NAMES: Record<MovementKey, string> = {
   squat: 'Squat / lunge',
@@ -22,10 +22,20 @@ export const MOVEMENT_NAMES: Record<MovementKey, string> = {
   jump: 'Vertical jump',
   djump: 'Drop jump (reactive strength)',
   sprint: 'Sprint: acceleration and speed',
+  posture: 'Standing posture and height',
   custom: 'Movement',
 };
 
 const num = z.number().finite().min(-360).max(360).nullable();
+/**
+ * Standing posture angles from one photo (degrees). Front/back photos:
+ * headTilt + = head tilted to the athlete's left; shoulders/pelvis + = left side higher;
+ * trunkSide + = shoulders shifted to the left; kneeL/kneeR + = knee inward of the hip–ankle line.
+ * Side photos: headFwd + = ear ahead of the shoulder; trunk + = shoulders ahead of the hips;
+ * hipFwd + = hips ahead of the ankles; knee + = bent, − = pushed back (hyperextended).
+ */
+const PostureView = z.object({ headTilt: num, shoulders: num, pelvis: num, trunkSide: num, kneeL: num, kneeR: num, headFwd: num, trunk: num, hipFwd: num, knee: num }).partial();
+export const POSTURE_VIEWS = ['front', 'back', 'left', 'right'] as const;
 export const MovementSummary = z.object({
   movement: z.enum(MOVEMENTS),
   view: z.enum(['side', 'front']),
@@ -64,6 +74,22 @@ export const MovementSummary = z.object({
       body_mass_kg: z.number().min(20).max(200).nullable().optional(),
     })
     .optional(),
+  posture: z
+    .object({
+      views: z.object({ front: PostureView.optional(), back: PostureView.optional(), left: PostureView.optional(), right: PostureView.optional() }).default({}),
+      /** Measured by the coach (stadiometer or tape), not taken from the photos. Age is sent, never the date of birth. */
+      height: z
+        .object({
+          standing_cm: z.number().min(60).max(250),
+          sitting_cm: z.number().min(30).max(150).nullable().optional(),
+          mass_kg: z.number().min(15).max(250).nullable().optional(),
+          age_y: z.number().min(4).max(100).nullable().optional(),
+          sex: z.enum(['M', 'F']).nullable().optional(),
+        })
+        .refine((h) => h.sitting_cm == null || h.sitting_cm < h.standing_cm * 0.7, { message: 'Sitting height should be top of head to the seat (about half of standing height).' })
+        .optional(),
+    })
+    .optional(),
 });
 export type MovementSummary = z.infer<typeof MovementSummary>;
 
@@ -90,6 +116,17 @@ export const REFS: Record<string, string> = {
   harper18: 'Harper DJ, Kiely J. Damaging nature of decelerations: do we adequately prepare players? BMJ Open Sport Exerc Med 2018;4(1):e000379.',
   malone17: 'Malone S, Roe M, Doran DA, Gabbett TJ, Collins K. High chronic training loads and exposure to bouts of maximal velocity running reduce injury risk in elite Gaelic football. J Sci Med Sport 2017;20(3):250–254.',
   ramirez20: 'Ramirez-Campillo R, Castillo D, Raya-González J, Moran J, Sáez de Villarreal E, Lloyd RS. Effects of plyometric jump training on jump and sprint performance in young male soccer players: a systematic review and meta-analysis. Sports Med 2020;50(12):2125–2143.',
+  kendall05: 'Kendall FP, McCreary EK, Provance PG, Rodgers MM, Romani WA. Muscles: Testing and Function with Posture and Pain. 5th ed. Baltimore: Lippincott Williams & Wilkins; 2005.',
+  swain20: 'Swain CTV, Pan F, Owen PJ, Schmidt H, Belavy DL. No consensus on causality of spine postures or physical exposure and low back pain: a systematic review of systematic reviews. J Biomech 2020;102:109312.',
+  mahmoud19: 'Mahmoud NF, Hassan KA, Abdelmajeed SF, Moustafa IM, Silva AG. The relationship between forward head posture and neck pain: a systematic review and meta-analysis. Curr Rev Musculoskelet Med 2019;12(4):562–577.',
+  sheikh18: 'Sheikhhoseini R, Shahrbanian S, Sayyadi P, O’Sullivan K. Effectiveness of therapeutic exercise on forward head posture: a systematic review and meta-analysis. J Manipulative Physiol Ther 2018;41(6):530–539.',
+  boland16: 'Boland DM, Neufeld EV, Ruddell J, Dolezal BA, Cooper CB. Inter- and intra-rater agreement of static posture analysis using a mobile application. J Phys Ther Sci 2016;28(12):3398–3402.',
+  mirwald02: 'Mirwald RL, Baxter-Jones ADG, Bailey DA, Beunen GP. An assessment of maturity from anthropometric measurements. Med Sci Sports Exerc 2002;34(4):689–694.',
+  moore15: 'Moore SA, McKay HA, Macdonald H, et al. Enhancing a somatic maturity prediction model. Med Sci Sports Exerc 2015;47(8):1755–1764.',
+  koziel18: 'Kozieł SM, Malina RM. Modified maturity offset prediction equations: validation in independent longitudinal samples of boys and girls. Sports Med 2018;48(1):221–236.',
+  sluis14: 'van der Sluis A, Elferink-Gemser MT, Coelho-e-Silva MJ, Nijboer JA, Brink MS, Visscher C. Sport injuries aligned to peak height velocity in talented pubertal soccer players. Int J Sports Med 2014;35(4):351–355.',
+  lloyd12: 'Lloyd RS, Oliver JL. The Youth Physical Development Model: a new approach to long-term athletic development. Strength Cond J 2012;34(3):61–72.',
+  cumming17: 'Cumming SP, Lloyd RS, Oliver JL, Eisenmann JC, Malina RM. Bio-banding in sport: applications to competition, talent identification, and strength and conditioning of youth athletes. Strength Cond J 2017;39(2):34–47.',
   wade23: 'Wade L, Needham L, Evans M, et al. Examination of 2D frontal and sagittal markerless motion capture: implications for markerless applications. PLoS One 2023.',
 };
 
@@ -121,6 +158,13 @@ export const EXERCISES: Record<string, { name: string; dose: string; cue: string
   flying: { name: 'Flying 20 m sprints', dose: '3–5 reps, full recovery, weekly', cue: 'Build over 20 m, then hold top speed relaxed.', ref: 'malone17' },
   decel: { name: 'Acceleration–deceleration drill', dose: '4–6 × (10 m sprint, stop in 3–5 steps)', cue: 'Lower the hips, short steps, stop under control.', ref: 'harper18' },
   side_plank: { name: 'Side plank', dose: '3 × 20–30 s each side', cue: 'Straight line head to heels; brace.' },
+  chin_tuck: { name: 'Chin tucks (deep neck flexors)', dose: '2 × 10 with 5 s holds, daily', cue: 'Back of the head on the wall or floor; nod and draw the chin straight back without lifting the head.', ref: 'sheikh18' },
+  thoracic_ext: { name: 'Upper-back extension over a foam roller', dose: '2 × 8, daily', cue: 'Roller under the upper back, hands behind the head; extend over it without arching the low back.' },
+  band_pull: { name: 'Band pull-apart', dose: '3 × 12, 3× a week', cue: 'Arms straight, squeeze the shoulder blades back and down, ribs stay down.' },
+  glute_bridge: { name: 'Glute bridge', dose: '3 × 10, 3× a week', cue: 'Ribs down, push through the heels, squeeze the glutes at the top without arching.' },
+  hip_flexor: { name: 'Half-kneeling hip flexor stretch', dose: '2 × 30 s each side, daily', cue: 'Tuck the pelvis under, squeeze the back glute, shift forward gently.' },
+  sl_balance: { name: 'Single-leg balance (soft knee)', dose: '3 × 30 s each leg, 3× a week', cue: 'Knee soft, not locked; pelvis level; stand tall.' },
+  dead_bug: { name: 'Dead bug', dose: '3 × 8 each side, 3× a week', cue: 'Low back gently flat; move the opposite arm and leg slowly.' },
 };
 
 export type Status = 'good' | 'fair' | 'work' | 'na';
@@ -418,6 +462,93 @@ function sprintEval(s: MovementSummary): { results: Result[]; findings: Finding[
   return { results, findings: [], headline, hasDecel };
 }
 
+// ------------------------------------------------------------------ standing posture and height
+type PView = NonNullable<NonNullable<MovementSummary['posture']>['views']['front']>;
+const deg = (v: number) => `${Math.round(Math.abs(v))}°`;
+const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+
+/** Same measure from more than one photo (front and back, or left and right side): averaged, and each shown. */
+function both(views: [string, PView | undefined][], key: keyof PView) {
+  const got = views.filter(([, v]) => v && v[key] != null && isFinite(v[key] as number)) as [string, PView][];
+  return { v: mean(got.map(([, v]) => v[key])), detail: got.map(([n, v]) => `${n} ${Math.round(v[key] as number)}°`).join(' · ') };
+}
+const level = (v: number, hi: string, lo: string) => (Math.abs(v) < 1 ? 'level' : `${v > 0 ? hi : lo} by ${deg(v)}`);
+
+function postureFindings(p: NonNullable<MovementSummary['posture']>): Finding[] {
+  const V = p.views, cor: [string, PView | undefined][] = [['front', V.front], ['back', V.back]], sag: [string, PView | undefined][] = [['left side', V.left], ['right side', V.right]];
+  const out: Finding[] = [];
+  const add = (m: { v: number | null; detail: string }, f: Omit<Finding, 'value' | 'status'> & { fmt: (v: number) => string; good: (x: number) => boolean; fair: (x: number) => boolean }) => {
+    if (m.v == null) return;
+    const { fmt, good, fair, ...rest } = f;
+    out.push({ ...rest, value: `${fmt(m.v)}${m.detail.includes('·') ? ` (${m.detail})` : ''}`, status: grade(m.v, good, fair) });
+  };
+  const SYM = 'Small left–right differences are normal and within measurement error; larger ones are worth checking and training.';
+  add(both(cor, 'headTilt'), { key: 'head_tilt', label: 'Head level', target: 'within 3° good · 3–6° fair', basis: 'coaching', fmt: (v) => level(v, 'tilted left', 'tilted right'), good: (x) => Math.abs(x) <= 3, fair: (x) => Math.abs(x) <= 6, why: 'In ideal standing alignment the head sits level and centred over the body. ' + SYM, ref: 'kendall05', strength: 'Head sits level and centred.', improve: 'The head tilts to one side: check it in a mirror and build neck and upper-back endurance.', exercises: ['chin_tuck', 'band_pull'] });
+  add(both(cor, 'shoulders'), { key: 'shoulders', label: 'Shoulders level', target: 'within 2.5° good · 2.5–5° fair', basis: 'coaching', fmt: (v) => level(v, 'left higher', 'right higher'), good: (x) => Math.abs(x) <= 2.5, fair: (x) => Math.abs(x) <= 5, why: 'Level shoulders are part of ideal standing alignment. A dominant arm often sits slightly lower, so small differences are common. ' + SYM, ref: 'kendall05', strength: 'Shoulders sit level.', improve: 'One shoulder sits higher: train both sides evenly and add upper-back and side-plank work.', exercises: ['band_pull', 'side_plank'] });
+  add(both(cor, 'pelvis'), { key: 'pelvis_level', label: 'Hips level', target: 'within 2.5° good · 2.5–5° fair', basis: 'coaching', fmt: (v) => level(v, 'left higher', 'right higher'), good: (x) => Math.abs(x) <= 2.5, fair: (x) => Math.abs(x) <= 5, why: 'A level pelvis in standing is part of ideal alignment. A difference can come from how weight is shared between the legs, hip strength or leg length, so it is worth a hands-on check if it is large. ' + SYM, ref: 'kendall05', strength: 'Hips sit level.', improve: 'One hip sits higher: stand evenly on both feet and build hip strength (side plank, single-leg balance). Ask us to check leg length if it persists.', exercises: ['side_plank_abd', 'sl_balance'] });
+  add(both(cor, 'trunkSide'), { key: 'trunk_side', label: 'Trunk centred', target: 'within 2° good · 2–4° fair', basis: 'coaching', fmt: (v) => (Math.abs(v) < 1 ? 'centred' : `shifted ${v > 0 ? 'left' : 'right'} ${deg(v)}`), good: (x) => Math.abs(x) <= 2, fair: (x) => Math.abs(x) <= 4, why: 'Ideally the shoulders stack over the middle of the pelvis. ' + SYM, ref: 'kendall05', strength: 'Trunk stacks centrally over the hips.', improve: 'The trunk shifts to one side: build trunk strength on both sides (side plank) and check for a favoured leg.', exercises: ['side_plank'] });
+  const kl = both(cor, 'kneeL'), kr = both(cor, 'kneeR');
+  if (kl.v != null || kr.v != null) {
+    const worst = [kl.v, kr.v].filter((x): x is number => x != null).sort((a, b) => Math.abs(b) - Math.abs(a))[0];
+    const fmt = (v: number | null) => (v == null ? '–' : Math.abs(v) < 1 ? 'straight' : `${deg(v)} ${v > 0 ? 'in' : 'out'}`);
+    out.push({ key: 'knee_align', label: 'Knee alignment (standing)', value: `left ${fmt(kl.v)} · right ${fmt(kr.v)}`, target: 'within 5° good · 5–10° fair', basis: 'coaching', status: grade(worst, (x) => Math.abs(x) <= 5, (x) => Math.abs(x) <= 10),
+      why: 'In standing, the knee normally sits close to the line from hip to ankle. Some knock-knee is normal in young children and usually straightens with growth; a large or one-sided difference is worth a hands-on check.', ref: 'kendall05',
+      strength: 'Knees line up well between the hips and ankles.', improve: worst > 0 ? 'The knees sit inward (knock-knee): build hip strength and practise knee-over-toe control.' : 'The knees bow outward: build single-leg control; ask us to check it hands-on if it is marked.', exercises: worst > 0 ? ['band_walk', 'sl_box_squat'] : ['sl_balance'] });
+  }
+  add(both(sag, 'headFwd'), { key: 'head_fwd', label: 'Head over shoulders', target: 'within 15° good · 15–25° fair', basis: 'coaching', fmt: (v) => (v >= 0 ? `ear ${deg(v)} ahead of the shoulder` : `ear ${deg(v)} behind the shoulder`), good: (x) => Math.abs(x) <= 15, fair: (x) => Math.abs(x) <= 25, why: 'In ideal alignment the ear sits over the shoulder. Adults with neck pain carry the head slightly further forward on average, but this hasn’t been shown in teenagers and doesn’t prove posture causes pain.', ref: 'mahmoud19', strength: 'Head stacks well over the shoulders.', improve: 'The head sits forward of the shoulders: chin tucks and upper-back extension help bring it back.', exercises: ['chin_tuck', 'thoracic_ext', 'band_pull'] });
+  add(both(sag, 'trunk'), { key: 'trunk_sag', label: 'Shoulders over hips', target: 'within 5° good · 5–10° fair', basis: 'coaching', fmt: (v) => (Math.abs(v) < 1 ? 'stacked' : `shoulders ${deg(v)} ${v > 0 ? 'ahead of' : 'behind'} the hips`), good: (x) => Math.abs(x) <= 5, fair: (x) => Math.abs(x) <= 10, why: 'In ideal alignment the shoulders stack over the hips. Leaning back (sway) or forward shifts load onto the low back or hips.', ref: 'kendall05', strength: 'Shoulders stack over the hips.', improve: 'The upper body leans away from the hips: practise standing tall with ribs down, and build trunk strength.', exercises: ['dead_bug', 'thoracic_ext'] });
+  add(both(sag, 'hipFwd'), { key: 'hip_fwd', label: 'Hips over ankles', target: 'within 6° good · 6–11° fair', basis: 'coaching', fmt: (v) => (Math.abs(v) < 1 ? 'stacked' : `hips ${deg(v)} ${v > 0 ? 'ahead of' : 'behind'} the ankles`), good: (x) => Math.abs(x) <= 6, fair: (x) => Math.abs(x) <= 11, why: 'In ideal alignment the hip sits just in front of the ankle. Hips pushed well forward (sway-back) usually go with tight hip flexors and under-used glutes.', ref: 'kendall05', strength: 'Hips stack over the ankles.', improve: 'The hips push forward of the ankles: stretch the hip flexors and strengthen the glutes.', exercises: ['glute_bridge', 'hip_flexor'] });
+  const kn = both(sag, 'knee');
+  add(kn, { key: 'knee_sag', label: 'Knees (side view)', target: '5° bent to 5° back good · up to 10° fair', basis: 'coaching', fmt: (v) => (Math.abs(v) < 1 ? 'straight' : v > 0 ? `${deg(v)} bent` : `${deg(v)} pushed back`), good: (x) => Math.abs(x) <= 5, fair: (x) => Math.abs(x) <= 10, why: 'In ideal alignment the knees are straight but not locked back. Standing locked back on the knees (hyperextension) or with bent knees changes how load passes through the leg.', ref: 'kendall05', strength: 'Knees are straight without locking back.', improve: (kn.v ?? 0) < 0 ? 'The knees lock back: practise standing with soft knees and build hamstring and glute strength.' : 'The knees stay bent in standing: stretch the hip flexors and calves.', exercises: (kn.v ?? 0) < 0 ? ['sl_balance', 'glute_bridge'] : ['hip_flexor', 'calf_stretch'] });
+  return out;
+}
+
+/** Maturity offset (years from peak height velocity), Moore et al. 2015: boys from age × sitting height, girls from age × height. */
+export function maturityOffset(sex: 'M' | 'F', age: number, standing: number, sitting?: number | null): number | null {
+  if (sex === 'M') return sitting ? -8.128741 + 0.0070346 * (age * sitting) : null;
+  return -7.709133 + 0.0042232 * (age * standing);
+}
+export const maturityStatus = (offset: number) => (offset < -1 ? 'Before the growth spurt (pre-PHV)' : offset <= 1 ? 'Around the growth spurt (circa-PHV)' : 'After the growth spurt (post-PHV)');
+
+export interface EvalContext {
+  /** The athlete's last measured standing height, for growth rate. */
+  previousHeight?: { cm: number; date: string } | null;
+  now?: string;
+}
+
+function heightEval(h: NonNullable<NonNullable<MovementSummary['posture']>['height']>, ctx: EvalContext): { results: Result[]; maturity: number | null } {
+  const results: Result[] = [{ label: 'Standing height', value: `${h.standing_cm.toFixed(1)} cm` }];
+  let maturity: number | null = null;
+  if (h.sitting_cm) {
+    const leg = h.standing_cm - h.sitting_cm;
+    results.push({ label: 'Sitting height', value: `${h.sitting_cm.toFixed(1)} cm`, note: 'top of the head to the seat' });
+    results.push({ label: 'Leg length', value: `${leg.toFixed(1)} cm`, note: 'standing minus sitting height' });
+    results.push({ label: 'Sitting-height ratio', value: `${((h.sitting_cm / h.standing_cm) * 100).toFixed(1)}%`, note: 'trunk and head as a share of height; legs grow first in the growth spurt, so this ratio falls then rises' });
+  }
+  if (h.mass_kg) results.push({ label: 'Body mass', value: `${h.mass_kg.toFixed(1)} kg` });
+  if (ctx.previousHeight) {
+    const days = (Date.parse(ctx.now ?? new Date().toISOString()) - Date.parse(ctx.previousHeight.date)) / 864e5;
+    const grew = h.standing_cm - ctx.previousHeight.cm;
+    if (days >= 28) results.push({ label: 'Growth since last measure', value: `${grew >= 0 ? '+' : ''}${grew.toFixed(1)} cm`, note: days >= 60 ? `${(grew / (days / 365.25)).toFixed(1)} cm a year over ${Math.round(days / 30.4)} months` : `over ${Math.round(days)} days (re-measure after 3+ months for a growth rate)` });
+  }
+  if (h.age_y != null && h.sex && h.age_y >= 8 && h.age_y < 18) {
+    const mo = maturityOffset(h.sex, h.age_y, h.standing_cm, h.sitting_cm);
+    if (mo != null) {
+      maturity = mo;
+      results.push({ label: 'Maturity offset', value: `${mo >= 0 ? '+' : '−'}${Math.abs(mo).toFixed(1)} years`, note: `${mo < 0 ? 'before' : 'after'} predicted peak height velocity (the growth spurt)` });
+      results.push({ label: 'Predicted age at peak growth', value: `${(h.age_y - mo).toFixed(1)} years`, note: `${maturityStatus(mo)} · estimate, about ±0.5 years at best` });
+    } else results.push({ label: 'Maturity offset', value: 'not calculated', note: 'Add sitting height to estimate growth-spurt timing for boys.' });
+  }
+  return { results, maturity };
+}
+
+function postureEval(s: MovementSummary, ctx: EvalContext): { results: Result[]; findings: Finding[]; headline: Rubric['headline_metric']; maturity: number | null } {
+  const p = s.posture!;
+  const findings = postureFindings(p);
+  const hv = p.height ? heightEval(p.height, ctx) : { results: [], maturity: null };
+  return { results: hv.results, findings, headline: p.height ? { label: 'Standing height', value: Math.round(p.height.standing_cm * 10) / 10, unit: 'cm' } : null, maturity: hv.maturity };
+}
+
 const RESEARCH: Record<MovementKey, { text: string; ref: string }[]> = {
   squat: [
     { text: 'Deep squats didn’t raise injury risk to passive knee tissues with good technique and gradual loading.', ref: 'hartmann13' },
@@ -452,8 +583,19 @@ const RESEARCH: Record<MovementKey, { text: string; ref: string }[]> = {
     { text: 'Players who touched over 95% of their top speed in training had much lower injury odds.', ref: 'malone17' },
     { text: 'Decelerations are frequent, intense and mechanically damaging, so they need to be trained, not just accelerations.', ref: 'harper18' },
   ],
+  posture: [
+    { text: 'Photo-based posture analysis on a phone gave substantial to almost-perfect agreement between raters, best in fitted or minimal clothing.', ref: 'boland16' },
+    { text: 'Across 41 systematic reviews there was no consensus that spinal posture causes low back pain, so posture is a guide for training, not a diagnosis.', ref: 'swain20' },
+    { text: 'Exercise programmes improved forward head posture and moderately reduced neck pain.', ref: 'sheikh18' },
+  ],
   custom: [],
 };
+const GROWTH: { text: string; ref: string }[] = [
+  { text: 'Growth-spurt timing (maturity offset) can be estimated from age, height and sitting height.', ref: 'moore15' },
+  { text: 'These estimates are most accurate close to the growth spurt in average developers; they run late for early developers and early for late developers.', ref: 'koziel18' },
+  { text: 'In talented youth footballers, traumatic injuries peaked in the growth-spurt year and days lost to injury roughly doubled.', ref: 'sluis14' },
+  { text: 'Training and competition can be matched to maturity (bio-banding), not just age, to manage load and keep development on track.', ref: 'cumming17' },
+];
 
 function pickFindings(s: MovementSummary): Finding[] {
   const side = s.view === 'side';
@@ -469,12 +611,16 @@ function pickFindings(s: MovementSummary): Finding[] {
 
 const POINTS: Record<Status, number> = { good: 2, fair: 1, work: 0, na: 0 };
 
-export function evaluate(s: MovementSummary): Rubric {
-  let results: Result[] = [], headline: Rubric['headline_metric'] = null, decel = false;
+export function evaluate(s: MovementSummary, ctx: EvalContext = {}): Rubric {
+  let results: Result[] = [], headline: Rubric['headline_metric'] = null, decel = false, maturity: number | null = null;
   let findings: Finding[];
   if ((s.movement === 'jump' || s.movement === 'djump') && s.jump) ({ results, findings, headline } = jumpEval(s));
   else if (s.movement === 'sprint' && s.sprint) ({ results, findings, headline, hasDecel: decel } = sprintEval(s));
+  else if (s.movement === 'posture' && s.posture) ({ results, findings, headline, maturity } = postureEval(s, ctx));
   else findings = pickFindings(s);
+  const posture = s.movement === 'posture';
+  const hasPhotos = posture && findings.length > 0;
+  const research = posture ? [...(hasPhotos ? RESEARCH.posture : []), ...(maturity != null ? GROWTH : s.posture?.height?.sitting_cm ? GROWTH.slice(0, 1) : [])] : RESEARCH[s.movement];
   const rated = findings.filter((f) => f.status !== 'na');
   let score: number | null = rated.length ? Math.round((rated.reduce((a, f) => a + POINTS[f.status], 0) / (rated.length * 2)) * 100) : null;
   // Poor tracking: we still score, but never above "Good", and say so.
@@ -487,26 +633,41 @@ export function evaluate(s: MovementSummary): Rubric {
   const want: string[] = [];
   for (const f of findings.filter((x) => x.status === 'work')) want.push(...f.exercises);
   for (const f of findings.filter((x) => x.status === 'fair')) want.push(...f.exercises);
+  const junior = maturity != null;
   const base =
-    s.movement === 'sprint' ? ['wall_drive', 'a_skip', 'flying', 'split_squat', 'nordic', ...(decel ? ['decel'] : [])]
+    posture ? [...(hasPhotos ? ['chin_tuck', 'thoracic_ext', 'glute_bridge', 'side_plank', 'sl_balance'] : []), ...(junior ? ['calf_stretch', 'hip_flexor', 'goblet_squat', 'sl_balance', 'glute_bridge', 'nordic'] : [])]
+    : s.movement === 'sprint' ? ['wall_drive', 'a_skip', 'flying', 'split_squat', 'nordic', ...(decel ? ['decel'] : [])]
     : s.movement === 'jump' || s.movement === 'djump' ? ['pogo', 'cmj_ex', 'hurdle_hops', 'box_jump', 'drop_stick', 'goblet_squat']
     : s.movement === 'run' ? ['nordic', 'copenhagen'] : s.movement === 'land' || s.movement === 'slsq' ? ['warmup', 'copenhagen'] : ['goblet_squat', 'nordic'];
   const ids = Array.from(new Set([...want, ...base])).filter((id) => EXERCISES[id]);
-  const mobility = ids.filter((id) => ['ankle_mob', 'calf_stretch', 'dowel_hinge'].includes(id));
+  const mobility = ids.filter((id) => ['ankle_mob', 'calf_stretch', 'dowel_hinge', 'chin_tuck', 'thoracic_ext', 'hip_flexor'].includes(id));
   const perf = s.movement === 'sprint' || s.movement === 'jump' || s.movement === 'djump';
   const strength = ids.filter((id) => !mobility.includes(id));
   const item = (id: string) => ({ id, ...EXERCISES[id] });
   const program = [
-    perf
+    posture
+      ? { weeks: 'Weeks 1–2', focus: junior && !hasPhotos ? 'Mobility and control while growing: keep muscles and tendons moving as the bones grow' : 'Awareness and mobility: daily, short and easy', items: [...mobility, ...strength.slice(0, 2)].map(item) }
+      : perf
       ? { weeks: 'Weeks 1–2', focus: 'Technique and volume: crisp, low-fatigue reps with full recovery', items: [...mobility, ...strength.slice(0, 4)].map(item) }
       : { weeks: 'Weeks 1–2', focus: 'Mobility and pattern: own the position at low load', items: [...mobility, ...strength.slice(0, 3)].map(item) },
-    perf
+    posture
+      ? { weeks: 'Weeks 3–4', focus: 'Strength and endurance: hold good positions for longer; re-check posture and height in 3 months', items: strength.slice(0, 5).map(item) }
+      : perf
       ? { weeks: 'Weeks 3–4', focus: 'Intensity: add height, speed or load, keep reps fast; re-test in week 5', items: strength.slice(0, 6).map(item) }
       : { weeks: 'Weeks 3–4', focus: 'Strength and control: add load or speed when the pattern is clean', items: strength.slice(0, 5).map(item) },
   ].filter((w) => w.items.length);
 
-  const keys = new Set<string>([...findings.map((f) => f.ref), ...RESEARCH[s.movement].map((x) => x.ref), ...ids.map((id) => EXERCISES[id].ref).filter(Boolean) as string[], 'wade23']);
-  const limits = [
+  const keys = new Set<string>([...findings.map((f) => f.ref), ...research.map((x) => x.ref), ...ids.map((id) => EXERCISES[id].ref).filter(Boolean) as string[], ...(posture ? (hasPhotos ? ['kendall05', 'wade23'] : []) : ['wade23']), ...(maturity != null ? ['mirwald02'] : [])]);
+  const limits = posture ? [
+    ...(hasPhotos ? [
+      'Posture angles come from AI pose estimation on single phone photos. The shoulder and hip points are estimated joint centres, not bony landmarks, so differences under about 2–3° are within measurement error.',
+      'Posture is one relaxed snapshot. Research hasn’t shown that differences like these cause pain, so we use them to guide training, not to diagnose.',
+    ] : []),
+    ...(s.posture?.height ? ['Heights were measured by your coach, not from the photos. Measure at the same time of day each time (people are slightly taller in the morning).'] : []),
+    ...(maturity != null ? ['Growth-spurt timing (maturity offset) is a prediction, accurate to about ±0.5 years at best and less accurate for early and late developers. Re-measure every 3–4 months and treat it as a guide, alongside how the athlete is growing.'] : []),
+    ...(hasPhotos && s.quality < 0.6 ? ['Some joints were hard to see in the photos, so the score is capped. Retake in fitted clothing with the whole body in frame.'] : []),
+    'This is a screen, not a medical diagnosis. See a physiotherapist or doctor for pain or injury.',
+  ] : [
     'Angles are 2D estimates from one phone camera using AI pose estimation. Near-side knee and hip angles filmed side-on are the most reliable; far-side, ankle and front-on angles are less precise.',
     s.view === 'front' ? 'Front-on knee alignment is a screening aid. A single 2D screen cannot predict who will be injured, so use it to guide training.' : 'Rotation and front-on movement are not measured from a side-on view.',
     ...(s.quality < 0.6 ? ['Tracking quality was low for this clip, so the score is capped. Re-film side-on with the whole body in frame for a full rating.'] : []),
@@ -514,8 +675,14 @@ export function evaluate(s: MovementSummary): Rubric {
     ...(perf ? ['Performance results are tracked against the athlete’s own previous tests rather than rated against a norm.'] : []),
     'This is a movement screen, not a medical diagnosis. See a physiotherapist or doctor for pain or injury.',
   ];
+  if (junior) {
+    const m = maturity!;
+    results.push({ label: 'What this means for training', value: maturityStatus(m).split(' (')[0],
+      note: m < -1 ? 'A great time to build movement skill, speed and all-round strength.' : m <= 1 ? 'Keep up strength and movement skill, build jump and sprint volume gradually, and tell us early about any knee or heel pain.' : 'Strength and power respond well now: keep progressing load gradually with good technique.' });
+    keys.add('lloyd12');
+  }
   return {
-    movement: s.movement, name: MOVEMENT_NAMES[s.movement], results, headline_metric: headline, score, band, findings, pros, cons, research: RESEARCH[s.movement], program,
+    movement: s.movement, name: MOVEMENT_NAMES[s.movement], results, headline_metric: headline, score, band, findings, pros, cons, research, program,
     refs: [...keys].filter((k) => REFS[k]).map((k) => ({ key: k, text: REFS[k] })), limits,
   };
 }

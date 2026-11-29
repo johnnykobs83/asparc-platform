@@ -75,6 +75,17 @@ details.tips li{margin-bottom:4px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--good);flex:none}.dot.warn{background:var(--spark)}.dot.bad{background:var(--bad)}
 .hidden{display:none!important}
 .err{background:#fbe7e5;color:#7a1c16;border-radius:12px;padding:12px 14px;margin-top:10px}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:520px){.pgrid{grid-template-columns:repeat(2,1fr)}}
+.pslot{border:2px dashed var(--line);border-radius:12px;padding:6px;text-align:center;cursor:pointer;background:var(--raise);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.9rem}
+.pslot .pimg{width:100%;aspect-ratio:3/4;border-radius:8px;background:#e4eef7 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--royal);font-size:1.6rem}
+.pslot.has{border-style:solid;border-color:var(--royal)}.pslot.has .pimg{font-size:0}
+.pslot small{color:var(--muted);font-size:.72rem;line-height:1.2}
+.pres{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.pres figure{margin:0;background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:8px}
+.pres canvas{width:100%;height:auto;display:block;border-radius:8px;background:#0b1119}
+.pres figcaption{font:700 1rem var(--display);text-transform:uppercase;margin:8px 2px 0;color:var(--royal)}
+.pres .reads{margin-top:6px}
 .foot{font-size:.8rem;color:var(--muted);text-align:center;padding:10px 16px 30px}
 </style>
 </head>
@@ -97,13 +108,14 @@ details.tips li{margin-bottom:4px}
         <option value="jump">Vertical jump (CMJ / squat jump)</option>
         <option value="djump">Drop jump (reactive strength)</option>
         <option value="sprint">Sprint: speed, acceleration, deceleration</option>
+        <option value="posture">Standing posture and height</option>
         <option value="custom">Other movement</option>
       </select></div>
   </div>
-  <div style="margin-top:12px"><span class="lbl">Camera view</span>
+  <div style="margin-top:12px" id="viewBox"><span class="lbl">Camera view</span>
     <div class="seg" id="view"><button type="button" data-v="side" aria-pressed="true">Side-on</button><button type="button" data-v="front" aria-pressed="false">Front-on</button></div>
   </div>
-  <div class="grid2" style="margin-top:12px">
+  <div class="grid2" style="margin-top:12px" id="scaleRow">
     <div><label class="lbl" for="scale">Recorded at</label>
       <select id="scale" class="field"><option value="1">Normal speed (30–60 fps)</option><option value="4">Slow-motion 120 fps</option><option value="8" selected>Slow-motion 240 fps</option></select></div>
     <div id="sprintMass" class="hidden"><label class="lbl" for="mass">Body mass, kg (optional)</label><input id="mass" class="field" type="number" inputmode="decimal" min="20" max="200" placeholder="e.g. 68"></div>
@@ -111,12 +123,33 @@ details.tips li{margin-bottom:4px}
   <div id="sprintSet" class="hidden" style="margin-top:12px"><label class="lbl" for="cones">Cone distances in metres (start at 0)</label><input id="cones" class="field" value="0, 5, 10, 20, 30" inputmode="decimal">
     <p class="note" style="margin:6px 0 0">Phone on a tripod side-on, far enough back to see every cone (put cones on both sides of the lane so the crossing line is clear). Standing start at the 0 m cone. To test deceleration, have them stop as fast as possible after the last cone.</p></div>
   <p class="note hidden" id="jumpSet" style="margin-top:10px">Phone on a tripod side-on at about knee height, feet clearly in frame, slow-motion on. Hands on hips for a standard countermovement jump, or arms free if that’s your test. 2–5 jumps per clip, resting in between.</p>
-  <label class="check"><input type="checkbox" id="consent"><span>The client (or their parent/guardian if under 18) has agreed to be filmed for this analysis.</span></label>
-  <div class="btns">
+  <div id="postureSet" class="hidden" style="margin-top:12px">
+    <span class="lbl">Posture photos (add the ones you have)</span>
+    <div class="pgrid">
+      <label class="pslot" id="ps-front"><input type="file" accept="image/*" class="hidden" data-pv="front"><span class="pimg">+</span><b>Front</b><small>facing the camera</small></label>
+      <label class="pslot" id="ps-back"><input type="file" accept="image/*" class="hidden" data-pv="back"><span class="pimg">+</span><b>Back</b><small>back to the camera</small></label>
+      <label class="pslot" id="ps-left"><input type="file" accept="image/*" class="hidden" data-pv="left"><span class="pimg">+</span><b>Left side</b><small>left side to the camera</small></label>
+      <label class="pslot" id="ps-right"><input type="file" accept="image/*" class="hidden" data-pv="right"><span class="pimg">+</span><b>Right side</b><small>right side to the camera</small></label>
+    </div>
+    <p class="note" style="margin:8px 0 0">Back camera (selfie photos are flipped), phone upright and level at waist height, 2–3 m away, whole body in frame. Relaxed normal stance, feet hip-width, arms by the sides, eyes ahead. Fitted clothing, hair off the neck, plain background.</p>
+    <span class="lbl" style="margin-top:14px">Height and growth (measured)</span>
+    <div class="grid2">
+      <div><label class="lbl" for="hStand">Standing height, cm</label><input id="hStand" class="field" type="number" inputmode="decimal" min="60" max="250" step="0.1" placeholder="e.g. 162.4"></div>
+      <div><label class="lbl" for="hSit">Sitting height, cm</label><input id="hSit" class="field" type="number" inputmode="decimal" min="30" max="250" step="0.1" placeholder="top of head to the seat"></div>
+      <div><label class="lbl" for="hBench">Bench height, cm (if measured from the floor)</label><input id="hBench" class="field" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="leave blank if not"></div>
+      <div><label class="lbl" for="hMass">Body mass, kg (optional)</label><input id="hMass" class="field" type="number" inputmode="decimal" min="15" max="250" step="0.1"></div>
+      <div><label class="lbl" for="hDob">Date of birth (juniors)</label><input id="hDob" class="field" type="date"></div>
+      <div><label class="lbl" for="hSex">Sex (for the growth equation)</label><select id="hSex" class="field"><option value="">Not given</option><option value="M">Male</option><option value="F">Female</option></select></div>
+    </div>
+    <p class="note" style="margin:8px 0 0">Shoes off, heels together, stand tall, measure at the top of the head. Sitting height: sit tall on a flat bench, measure top of head to the bench (or from the floor and enter the bench height). Age and sex are only used to estimate growth-spurt timing for 8–17 year olds; the date of birth isn’t saved.</p>
+  </div>
+  <label class="check"><input type="checkbox" id="consent"><span id="consentText">The client (or their parent/guardian if under 18) has agreed to be filmed for this analysis.</span></label>
+  <button class="btn hidden" id="postureGo" style="width:100%">Analyse posture and height</button>
+  <div class="btns" id="vidBtns">
     <label class="btn" id="recBtn" aria-disabled="true">● Record video<input type="file" id="rec" accept="video/*" capture="environment" class="hidden"></label>
     <label class="btn alt" id="pickBtn" aria-disabled="true">Choose video<input type="file" id="pick" accept="video/*" class="hidden"></label>
   </div>
-  <details class="tips" open><summary>Filming for accurate angles</summary>
+  <details class="tips" open id="vidTips"><summary>Filming for accurate angles</summary>
     <ul>
       <li><b>Side-on is the most accurate view</b> for knee, hip and trunk angles. Front-on angles are a visual screen only.</li>
       <li>Phone on a tripod or stable surface, at about hip height, <b>square to the movement</b> (not angled).</li>
@@ -126,7 +159,7 @@ details.tips li{margin-bottom:4px}
       <li>Joints on the far side of the body are less accurate, so read the side closest to the camera.</li>
     </ul>
   </details>
-  <p class="note" style="margin-top:10px">The video is analysed on this phone. Nothing is uploaded or saved unless you export it.</p>
+  <p class="note" style="margin-top:10px" id="privNote">The video is analysed on this phone. Nothing is uploaded or saved unless you export it.</p>
 </section>
 
 <!-- 2. Working -->
@@ -139,7 +172,13 @@ details.tips li{margin-bottom:4px}
 
 <!-- 3. Results -->
 <section class="hidden" id="results">
-  <div class="card">
+  <div class="card hidden" id="postureCard">
+    <h2 id="pTitle" style="margin-bottom:4px">Posture</h2><span class="note" id="pMeta"></span>
+    <div class="pres" id="pViews" style="margin-top:12px"></div>
+    <div id="pHeightBox" class="hidden"><h2 style="margin-top:16px">Height and growth</h2><dl class="reads" id="pHeight"></dl></div>
+    <p class="note" style="margin-top:10px">Gold line: level or plumb reference. Angles are 2D estimates from the photo; differences under about 2–3° are within measurement error.</p>
+  </div>
+  <div class="card" id="vidCard">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <div><h2 id="resTitle" style="margin-bottom:4px">Results</h2><span class="note" id="resMeta"></span></div>
       <div class="seg" id="mode" style="flex:0 1 auto"><button type="button" data-m="both" aria-pressed="true">Video + lines</button><button type="button" data-m="video" aria-pressed="false">Video</button><button type="button" data-m="fig" aria-pressed="false">2D graphic</button></div>
@@ -158,14 +197,14 @@ details.tips li{margin-bottom:4px}
     <div class="quality"><span class="dot" id="qDot"></span><span id="qText"></span></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="chartCard">
     <h2>Angles over time</h2>
     <div class="chips" id="chips"></div>
     <svg class="chart" id="chart" viewBox="0 0 640 220" role="img" aria-label="Joint angles over time"></svg>
     <p class="note" style="margin-top:6px">Tap or drag on the chart to jump to that moment.</p>
   </div>
 
-  <div class="card">
+  <div class="card" id="momentsCard">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <h2>Key moments</h2>
       <button class="btn small" id="mark">★ Mark this frame</button>
@@ -255,14 +294,24 @@ let state = { view: 'side', move: 'squat', client: '', frames: [], dur: 0, W: 0,
 // ---------- set-up controls ----------
 function segInit(id, attr, cb) { $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); cb(b.dataset[attr]); }); }
 segInit('view', 'v', (v) => (state.view = v));
-function moveUi() { const m = $('move').value; $('sprintSet').classList.toggle('hidden', m !== 'sprint'); $('sprintMass').classList.toggle('hidden', m !== 'sprint'); $('jumpSet').classList.toggle('hidden', m !== 'jump' && m !== 'djump');
-  if (m === 'sprint') { $('view').querySelector('[data-v="side"]').click(); } }
-$('move').addEventListener('change', moveUi); moveUi();
+function moveUi() { const m = $('move').value, pos = m === 'posture'; $('sprintSet').classList.toggle('hidden', m !== 'sprint'); $('sprintMass').classList.toggle('hidden', m !== 'sprint'); $('jumpSet').classList.toggle('hidden', m !== 'jump' && m !== 'djump');
+  ['viewBox', 'scaleRow', 'vidBtns', 'vidTips', 'privNote'].forEach((id) => $(id).classList.toggle('hidden', pos));
+  $('postureSet').classList.toggle('hidden', !pos); $('postureGo').classList.toggle('hidden', !pos);
+  $('consentText').textContent = pos ? 'The client (or their parent/guardian if under 18) has agreed to be photographed and measured for this analysis.' : 'The client (or their parent/guardian if under 18) has agreed to be filmed for this analysis.';
+  if (m === 'sprint') { $('view').querySelector('[data-v="side"]').click(); } gate(); }
 const consent = $('consent');
-function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id) => { $(id).setAttribute('aria-disabled', ok ? 'false' : 'true'); $(id).style.opacity = ok ? 1 : .45; }); $('rec').disabled = $('pick').disabled = !ok; }
-consent.addEventListener('change', gate); gate();
+function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id) => { $(id).setAttribute('aria-disabled', ok ? 'false' : 'true'); $(id).style.opacity = ok ? 1 : .45; }); $('rec').disabled = $('pick').disabled = !ok;
+  const nPhotos = Object.values(photos).filter(Boolean).length, h = +$('hStand').value;
+  $('postureGo').disabled = !((nPhotos && ok) || (!nPhotos && h >= 60)); }
+const photos = { front: null, back: null, left: null, right: null };
+document.querySelectorAll('[data-pv]').forEach((inp) => inp.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0], v = inp.dataset.pv; e.target.value = ''; if (!f) return; photos[v] = f;
+  const slot = $('ps-' + v); slot.classList.add('has'); slot.querySelector('.pimg').style.backgroundImage = `url(${URL.createObjectURL(f)})`; gate(); }));
+['hStand', 'hSit'].forEach((id) => $(id).addEventListener('input', gate));
+consent.addEventListener('change', gate);
+$('move').addEventListener('change', moveUi); moveUi();
+$('postureGo').addEventListener('click', () => startPosture());
 ['rec', 'pick'].forEach((id) => $(id).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) start(f); }));
-$('again').addEventListener('click', () => { stop(); $('results').classList.add('hidden'); $('setup').classList.remove('hidden'); window.scrollTo(0, 0); });
+$('again').addEventListener('click', () => { stop(); $('results').classList.add('hidden'); $('rDone').classList.add('hidden'); $('setup').classList.remove('hidden'); window.scrollTo(0, 0); });
 
 // ---------- pose model ----------
 let landmarker = null;
@@ -324,6 +373,184 @@ async function start(file) {
     $('workNote').innerHTML = '<button class="btn small" id="back">Try another video</button>';
     $('back').onclick = () => { $('work').classList.add('hidden'); $('setup').classList.remove('hidden'); };
   }
+}
+// ---------- standing posture (photos) and height ----------
+let imgLm = null, imgTs = 0;
+async function loadImageModel() {
+  if (window.__mockPose) return window.__mockPose;
+  if (imgLm) return imgLm;
+  const vision = await import(/* @vite-ignore */ `${MP_URL}/vision_bundle.mjs`);
+  const files = await vision.FilesetResolver.forVisionTasks(`${MP_URL}/wasm`);
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'IMAGE', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5 });
+  try { imgLm = await vision.PoseLandmarker.createFromOptions(files, opts('GPU')); }
+  catch (e) { imgLm = await vision.PoseLandmarker.createFromOptions(files, opts('CPU')); }
+  return imgLm;
+}
+function loadImg(file) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("A photo couldn't be read. Try taking it again as a JPEG.")); im.src = URL.createObjectURL(file); }); }
+const PV_NAME = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+const PV_KEYS = { front: ['headTilt', 'shoulders', 'pelvis', 'trunkSide', 'kneeL', 'kneeR'], back: ['headTilt', 'shoulders', 'pelvis', 'trunkSide', 'kneeL', 'kneeR'], left: ['headFwd', 'trunk', 'hipFwd', 'knee'], right: ['headFwd', 'trunk', 'hipFwd', 'knee'] };
+const PM = {
+  headTilt: { label: 'Head tilt', note: (v) => (Math.abs(v) < 1 ? 'level' : v > 0 ? 'toward left' : 'toward right') },
+  shoulders: { label: 'Shoulders', note: (v) => (Math.abs(v) < 1 ? 'level' : v > 0 ? 'left higher' : 'right higher') },
+  pelvis: { label: 'Hips (pelvis)', note: (v) => (Math.abs(v) < 1 ? 'level' : v > 0 ? 'left higher' : 'right higher') },
+  trunkSide: { label: 'Trunk shift', note: (v) => (Math.abs(v) < 1 ? 'centred' : v > 0 ? 'to the left' : 'to the right') },
+  kneeL: { label: 'Left knee', note: (v) => (Math.abs(v) < 1 ? 'straight' : v > 0 ? 'inward' : 'outward') },
+  kneeR: { label: 'Right knee', note: (v) => (Math.abs(v) < 1 ? 'straight' : v > 0 ? 'inward' : 'outward') },
+  headFwd: { label: 'Head forward', note: (v) => (v >= 0 ? 'ear ahead of shoulder' : 'ear behind shoulder') },
+  trunk: { label: 'Shoulders/hips', note: (v) => (Math.abs(v) < 1 ? 'stacked' : v > 0 ? 'shoulders ahead' : 'shoulders behind') },
+  hipFwd: { label: 'Hips/ankles', note: (v) => (Math.abs(v) < 1 ? 'stacked' : v > 0 ? 'hips ahead' : 'hips behind') },
+  knee: { label: 'Knee', note: (v) => (Math.abs(v) < 1 ? 'straight' : v > 0 ? 'bent' : 'pushed back') },
+};
+const D = 180 / Math.PI;
+function postureMetrics(view, P) {
+  const m = {}, idx = (...ix) => ix.reduce((a, i) => a + P[i].v, 0) / ix.length;
+  if (view === 'front' || view === 'back') {
+    const dirL = view === 'front' ? 1 : -1; // image direction of the athlete's left
+    const pair = (a, b) => ((P[a].x - P[b].x) * dirL > 0 ? [P[a], P[b]] : [P[b], P[a]]); // [athlete's left, athlete's right] by position
+    const levelAng = ([Lp, Rp]) => Math.atan2(Rp.y - Lp.y, Math.abs(Lp.x - Rp.x)) * D; // + = left higher
+    const [sL, sR] = pair(11, 12), [hL, hR] = pair(23, 24), [kL, kR] = pair(25, 26), [aL, aR] = pair(27, 28);
+    m.shoulders = levelAng([sL, sR]); m.pelvis = levelAng([hL, hR]);
+    m.headTilt = -levelAng(view === 'front' ? pair(2, 5) : pair(7, 8));
+    const ms = { x: (sL.x + sR.x) / 2, y: (sL.y + sR.y) / 2 }, mh = { x: (hL.x + hR.x) / 2, y: (hL.y + hR.y) / 2 };
+    m.trunkSide = Math.atan2((ms.x - mh.x) * dirL, mh.y - ms.y) * D;
+    m.kneeL = fppa(hL, kL, aL, mh.x); m.kneeR = fppa(hR, kR, aR, mh.x);
+    return { m, q: idx(11, 12, 23, 24, 25, 26, 27, 28), pts: { sL, sR, hL, hR, kL, kR, aL, aR, ms, mh, head: view === 'front' ? pair(2, 5) : pair(7, 8) } };
+  }
+  const avg = (a, b) => ({ x: (P[a].x + P[b].x) / 2, y: (P[a].y + P[b].y) / 2, v: Math.max(P[a].v, P[b].v) });
+  const ear = avg(7, 8), sh = avg(11, 12), hip = avg(23, 24), kn = avg(25, 26), an = avg(27, 28), toe = avg(31, 32), heel = avg(29, 30);
+  const f = Math.sign((P[0].x - ear.x) + (toe.x - heel.x)) || 1; // which way the athlete faces
+  m.headFwd = fromVertical(sh, ear, f); m.trunk = fromVertical(hip, sh, f); m.hipFwd = fromVertical(an, hip, f);
+  const a0 = 180 - ang(hip, kn, an), u = (kn.y - hip.y) / ((an.y - hip.y) || 1e-6), lx = hip.x + (an.x - hip.x) * u;
+  m.knee = (kn.x - lx) * f >= 0 ? a0 : -a0;
+  return { m, q: idx(7, 8, 11, 12, 23, 24, 25, 26, 27, 28) * 0.5 + 0.5 * Math.max(idx(7, 11, 23, 25, 27), idx(8, 12, 24, 26, 28)), pts: { ear, sh, hip, kn, an, f } };
+}
+function readHeight() {
+  const st = +$('hStand').value || null, sitRaw = +$('hSit').value || null, bench = +$('hBench').value || 0, mass = +$('hMass').value || null, sex = $('hSex').value || null, dob = $('hDob').value;
+  if (!st) return null;
+  if (st < 60 || st > 250) throw new Error('Standing height should be in centimetres (e.g. 162.4).');
+  const sit = sitRaw ? Math.round((sitRaw - bench) * 10) / 10 : null;
+  if (sit != null && (sit < 30 || sit >= st * 0.7)) throw new Error('Sitting height looks wrong: it’s top of the head to the seat, about half of standing height. If you measured from the floor, enter the bench height.');
+  let age = null; if (dob) { const d = new Date(dob + 'T00:00:00'); age = (Date.now() - d.getTime()) / (365.25 * 864e5); if (!(age > 3 && age < 100)) throw new Error('Check the date of birth.'); age = Math.round(age * 100) / 100; }
+  return { standing_cm: Math.round(st * 10) / 10, sitting_cm: sit, mass_kg: mass ? Math.round(mass * 10) / 10 : null, age_y: age, sex };
+}
+async function startPosture() {
+  state.move = 'posture'; state.client = $('client').value.trim(); state.scale = 1; state.timingOnly = false; state.marks = []; state.auto = []; state.jumps = []; state.frames = []; state.dur = 0; state.pv = {};
+  $('err').classList.add('hidden');
+  try { state.height = readHeight(); } catch (e) { alert(e.message); return; }
+  const views = Object.keys(photos).filter((v) => photos[v]);
+  if (views.length && !consent.checked) { alert('Tick the consent box first.'); return; }
+  $('setup').classList.add('hidden'); $('work').classList.remove('hidden'); $('workTitle').textContent = 'Analysing posture'; setProg(0, views.length ? 'Loading the movement AI…' : 'Calculating…');
+  try {
+    const missed = [];
+    if (views.length) {
+      const lm = await loadImageModel();
+      for (let k = 0; k < views.length; k++) { const v = views[k];
+        setProg((k + .5) / views.length, `Finding the joints: ${PV_NAME[v].toLowerCase()} photo`);
+        const im = await loadImg(photos[v]); const sc = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        let r = null; try { r = lm.detect ? lm.detect(c) : lm.detectForVideo(c, ++imgTs * 40); } catch (e) { r = null; }
+        const P = r && r.landmarks && r.landmarks[0] ? r.landmarks[0].map((q) => ({ x: q.x * c.width, y: q.y * c.height, z: q.z, v: q.visibility ?? 1 })) : null;
+        if (!P) { missed.push(PV_NAME[v]); continue; }
+        state.pv[v] = { img: c, P, ...postureMetrics(v, P) };
+      }
+    }
+    if (views.length && !Object.keys(state.pv).length) throw new Error("Couldn't find a person in the photos. Retake with the whole body in frame, good light and only one person in shot.");
+    state.pMissed = missed;
+    state.quality = Object.keys(state.pv).length ? Object.values(state.pv).reduce((a, x) => a + x.q, 0) / Object.keys(state.pv).length : 1;
+    state.view = state.pv.front || state.pv.back ? 'front' : 'side';
+    showPosture();
+  } catch (e) {
+    $('err').textContent = (e && e.message) || String(e); $('err').classList.remove('hidden');
+    $('workTitle').textContent = "Couldn't analyse the photos";
+    $('workNote').innerHTML = '<button class="btn small" id="back">Back</button>';
+    $('back').onclick = () => { $('work').classList.add('hidden'); $('setup').classList.remove('hidden'); };
+  }
+}
+function pill(c, x, y, txt, W, bg = 'rgba(11,47,99,.9)', fg = '#fff') {
+  const fs = Math.max(13, W / 24); c.font = `800 ${fs}px "Barlow Condensed","Arial Narrow",sans-serif`; const tw = c.measureText(txt).width;
+  x = Math.max(tw / 2 + 8, Math.min(c.canvas.width - tw / 2 - 8, x)); y = Math.max(fs, Math.min(c.canvas.height - fs, y));
+  c.fillStyle = bg; roundRect(c, x - tw / 2 - 6, y - fs * .62, tw + 12, fs * 1.2, 6); c.fill(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + 1);
+}
+function drawPosture(v) {
+  const R = state.pv[v], c = document.createElement('canvas'), W = R.img.width, H = R.img.height; c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.drawImage(R.img, 0, 0); x.fillStyle = 'rgba(11,17,25,.18)'; x.fillRect(0, 0, W, H);
+  const w = lw(W), P = R.P, m = R.m, line = (a, b, col, wd, dash) => { x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = wd; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); x.setLineDash([]); };
+  const dot = (p, r = w) => { x.fillStyle = '#fff'; x.strokeStyle = '#14519c'; x.lineWidth = w * .5; x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.fill(); x.stroke(); };
+  x.lineCap = 'round';
+  for (const sd of ['L', 'R']) { const S = SIDE[sd]; for (const [a, b] of BONES) { const A = P[S[a]], B = P[S[b]]; if (A.v < .2 || B.v < .2) continue; line(A, B, 'rgba(255,255,255,.55)', w * .7); } }
+  const t = R.pts, f1 = (k) => `${Math.round(Math.abs(m[k]))}°`;
+  if (v === 'front' || v === 'back') {
+    const plumbX = (t.aL.x + t.aR.x) / 2; line({ x: plumbX, y: H * .02 }, { x: plumbX, y: H * .98 }, '#f2a900', w * .6, [10, 8]);
+    for (const [Lp, Rp, k, label] of [[t.head[0], t.head[1], 'headTilt', 'Head'], [t.sL, t.sR, 'shoulders', 'Shoulders'], [t.hL, t.hR, 'pelvis', 'Hips']]) {
+      const left = Lp.x < Rp.x ? Lp : Rp, right = Lp.x < Rp.x ? Rp : Lp, span = right.x - left.x;
+      line({ x: left.x - span * .25, y: left.y }, { x: right.x + span * .25, y: left.y }, '#f2a900', w * .5, [8, 6]);
+      line({ x: left.x - span * .25, y: left.y - (right.y - left.y) * .25 }, { x: right.x + span * .25, y: right.y + (right.y - left.y) * .25 }, '#14519c', w * 1.1);
+      dot(Lp, w * .8); dot(Rp, w * .8);
+      pill(x, right.x + span * .25 + W / 14, (left.y + right.y) / 2, `${label} ${f1(k)}`, W);
+    }
+    line(t.mh, t.ms, '#14519c', w * 1.1); pill(x, t.ms.x, t.ms.y - W / 18, `Trunk ${f1('trunkSide')}`, W);
+    for (const [h, k, a, key] of [[t.hL, t.kL, t.aL, 'kneeL'], [t.hR, t.kR, t.aR, 'kneeR']]) {
+      line(h, a, 'rgba(255,255,255,.8)', w * .5, [8, 8]); line(h, k, '#14519c', w * 1.1); line(k, a, '#14519c', w * 1.1); dot(k); dot(h, w * .7); dot(a, w * .7);
+      const bad = Math.abs(m[key]) > 10, out = (k.x - t.mh.x); pill(x, k.x + Math.sign(out || 1) * W / 9, k.y, `${f1(key)} ${m[key] > 0 ? 'in' : m[key] < 0 ? 'out' : ''}`.trim(), W, bad ? 'rgba(194,55,47,.92)' : 'rgba(11,47,99,.9)');
+    }
+  } else {
+    const f = t.f; line({ x: t.an.x, y: H * .02 }, { x: t.an.x, y: H * .98 }, '#f2a900', w * .6, [10, 8]);
+    const chain = [t.ear, t.sh, t.hip, t.kn, t.an]; for (let i = 1; i < chain.length; i++) line(chain[i - 1], chain[i], '#14519c', w * 1.2); chain.forEach((p) => dot(p));
+    const lab = (p, txt) => pill(x, p.x - f * W / 6, p.y, txt, W);
+    const dir = (k, pos, neg) => (Math.round(Math.abs(m[k])) === 0 ? '' : m[k] > 0 ? ' ' + pos : ' ' + neg);
+    lab(t.ear, `Head ${f1('headFwd')}${dir('headFwd', 'fwd', 'back')}`); lab(t.sh, `Trunk ${f1('trunk')}`); lab(t.hip, `Hips ${f1('hipFwd')}${dir('hipFwd', 'fwd', 'back')}`);
+    lab(t.kn, `Knee ${f1('knee')}${dir('knee', 'bent', 'back')}`);
+  }
+  pill(x, W * .14, H * .04, PV_NAME[v].toUpperCase(), W, '#f2a900', '#101820');
+  return c;
+}
+const moStatus = (o) => (o < -1 ? 'Before growth spurt' : o <= 1 ? 'Around growth spurt' : 'After growth spurt');
+function heightReads(h) {
+  const out = [['Standing height', `${h.standing_cm.toFixed(1)} cm`, 'measured']];
+  if (h.sitting_cm) { out.push(['Sitting height', `${h.sitting_cm.toFixed(1)} cm`, 'head to seat']); out.push(['Leg length', `${(h.standing_cm - h.sitting_cm).toFixed(1)} cm`, 'standing − sitting']); out.push(['Sitting-height ratio', `${(h.sitting_cm / h.standing_cm * 100).toFixed(1)}%`, 'trunk share of height']); }
+  if (h.mass_kg) out.push(['Body mass', `${h.mass_kg} kg`, '']);
+  if (h.age_y != null && h.sex && h.age_y >= 8 && h.age_y < 18) {
+    const mo = h.sex === 'M' ? (h.sitting_cm ? -8.128741 + 0.0070346 * h.age_y * h.sitting_cm : null) : -7.709133 + 0.0042232 * h.age_y * h.standing_cm;
+    if (mo != null) { out.push(['Maturity offset', `${mo >= 0 ? '+' : '−'}${Math.abs(mo).toFixed(1)} y`, 'years from peak growth']); out.push(['Peak growth age', `${(h.age_y - mo).toFixed(1)} y`, moStatus(mo)]); }
+    else out.push(['Maturity offset', '–', 'needs sitting height (boys)']);
+  }
+  return out;
+}
+function showPosture() {
+  $('work').classList.add('hidden'); $('results').classList.remove('hidden');
+  ['vidCard', 'chartCard', 'momentsCard', 'timingCard', 'saveClip', 'saveCsv'].forEach((id) => $(id).classList.add('hidden')); $('postureCard').classList.remove('hidden');
+  $('pTitle').textContent = (state.client ? state.client + ' · ' : '') + 'Posture and height';
+  const vs = Object.keys(state.pv);
+  $('pMeta').textContent = [vs.length ? vs.map((v) => PV_NAME[v]).join(', ') : 'Height only', new Date().toLocaleDateString('en-AU'), state.pMissed && state.pMissed.length ? `No body found in: ${state.pMissed.join(', ')}` : ''].filter(Boolean).join(' · ');
+  const box = $('pViews'); box.innerHTML = '';
+  vs.forEach((v) => { const R = state.pv[v]; R.canvas = drawPosture(v); const fg = document.createElement('figure'); fg.appendChild(R.canvas); const cap = document.createElement('figcaption'); cap.textContent = `${PV_NAME[v]}${R.q < .6 ? ' · low confidence, retake' : ''}`; fg.appendChild(cap);
+    const dl = document.createElement('dl'); dl.className = 'reads';
+    PV_KEYS[v].forEach((k) => { const val = R.m[k], d = document.createElement('div'); d.className = 'read' + (isFinite(val) ? '' : ' low'); d.innerHTML = '<dt></dt><dd></dd><small></small>'; d.children[0].textContent = PM[k].label; d.children[1].textContent = isFinite(val) ? Math.round(Math.abs(val)) + '°' : '–'; d.children[2].textContent = isFinite(val) ? PM[k].note(val) : ''; dl.appendChild(d); });
+    fg.appendChild(dl); box.appendChild(fg); });
+  $('pHeightBox').classList.toggle('hidden', !state.height);
+  const hb = $('pHeight'); hb.innerHTML = '';
+  if (state.height) heightReads(state.height).forEach(([k, val, n]) => { const d = document.createElement('div'); d.className = 'read'; d.innerHTML = '<dt></dt><dd></dd><small></small>'; d.children[0].textContent = k; d.children[1].textContent = val; d.children[2].textContent = n; hb.appendChild(d); });
+  $('exportNote').textContent = 'Save image makes one picture with every photo, the alignment lines and the client and date.';
+  if (state.client && !picked) { $('cSearch').value = state.client; $('cSearch').dispatchEvent(new Event('input')); }
+  loadServices(); $('rDone').classList.add('hidden'); $('rNote').textContent = '';
+  window.scrollTo(0, 0);
+}
+function composePosture(c, W, H) {
+  c.fillStyle = '#0b2f63'; c.fillRect(0, 0, W, H);
+  if (LOGO.complete && LOGO.naturalWidth) { const lh = W * .07; c.drawImage(LOGO, W * .04, W * .035, lh * LOGO.naturalWidth / LOGO.naturalHeight, lh); }
+  c.fillStyle = '#fff'; c.font = `800 ${W * .052}px "Barlow Condensed","Arial Narrow",sans-serif`; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.fillText('STANDING POSTURE', W * .96, W * .085);
+  c.font = `600 ${W * .026}px Barlow,system-ui,sans-serif`; c.fillStyle = '#a9cbe8'; c.fillText([state.client, new Date().toLocaleDateString('en-AU')].filter(Boolean).join(' · '), W * .96, W * .125);
+  const vs = Object.keys(state.pv), top = W * .16, bottom = H - W * .1, gap = W * .02;
+  if (vs.length) {
+    const cols = vs.length === 1 ? 1 : 2, rows = Math.ceil(vs.length / cols), cw = (W * .92 - gap * (cols - 1)) / cols, ch = (bottom - top - gap * (rows - 1)) / rows;
+    vs.forEach((v, i) => { const cv = state.pv[v].canvas || drawPosture(v), cx = W * .04 + (i % cols) * (cw + gap), cy = top + Math.floor(i / cols) * (ch + gap);
+      c.fillStyle = '#0b1119'; c.fillRect(cx, cy, cw, ch);
+      const s = Math.min(cw / cv.width, ch / cv.height), dw = cv.width * s, dh = cv.height * s; c.drawImage(cv, cx + (cw - dw) / 2, cy + (ch - dh) / 2, dw, dh); });
+  } else if (state.height) {
+    c.textAlign = 'left'; heightReads(state.height).forEach(([k, val, n], i) => { const y = top + W * .05 + i * W * .13; c.fillStyle = '#a9cbe8'; c.font = `600 ${W * .03}px Barlow,system-ui,sans-serif`; c.fillText(k.toUpperCase(), W * .08, y); c.fillStyle = '#fff'; c.font = `800 ${W * .07}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText(val, W * .08, y + W * .075); c.fillStyle = '#a9cbe8'; c.font = `500 ${W * .024}px Barlow,system-ui,sans-serif`; c.fillText(n, W * .5, y + W * .075); });
+  }
+  c.fillStyle = '#a9cbe8'; c.font = `500 ${W * .018}px Barlow,system-ui,sans-serif`; c.textAlign = 'left'; c.fillText('2D estimates from photos (AI pose estimation). Gold: level and plumb reference.', W * .04, H - W * .045);
+  c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = `800 ${W * .03}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText('asparc.com.au', W * .96, H - W * .04);
 }
 function setProg(f, txt) { $('bar').style.width = Math.round(f * 100) + '%'; $('workNote').textContent = txt; }
 
@@ -388,6 +615,8 @@ function autoEvents() {
 const ov = $('ov'), oc = ov.getContext('2d'), fig = $('fig'), fc = fig.getContext('2d');
 function showResults() {
   $('work').classList.add('hidden'); $('results').classList.remove('hidden');
+  $('postureCard').classList.add('hidden'); ['vidCard', 'saveClip', 'saveCsv'].forEach((id) => $(id).classList.remove('hidden'));
+  $('exportNote').textContent = 'Images and replays use the current view (video with lines, or the 2D graphic) and include the client, movement and date.';
   $('resTitle').textContent = (state.client ? state.client + ' · ' : '') + PRESET[state.move].name;
   $('resMeta').textContent = `${state.view === 'side' ? 'Side-on' : 'Front-on'} · ${state.dur.toFixed(1)} s · ${new Date().toLocaleDateString('en-AU')}`;
   ov.width = state.W; ov.height = state.H; fig.width = state.W; fig.height = state.H;
@@ -647,7 +876,9 @@ function composeFrame(c, W, H, i) {
   c.fillText(state.view === 'front' ? 'Front-on angles are a screening aid.' : 'Most reliable for near-side knee, hip and trunk.', W * .04, H - W * .035);
   c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = `800 ${W * .03}px "Barlow Condensed","Arial Narrow",sans-serif`; c.fillText('asparc.com.au', W * .96, H - W * .035);
 }
-$('saveImg').onclick = async () => { stop(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await seek(state.frames[state.idx].t); composeFrame(c.getContext('2d'), 1080, 1350, state.idx); c.toBlob((b) => share(b, fname('png')), 'image/png'); };
+$('saveImg').onclick = async () => { stop(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+  if (state.move === 'posture') { composePosture(c.getContext('2d'), 1080, 1350); c.toBlob((b) => share(b, fname('png')), 'image/png'); return; }
+  await seek(state.frames[state.idx].t); composeFrame(c.getContext('2d'), 1080, 1350, state.idx); c.toBlob((b) => share(b, fname('png')), 'image/png'); };
 $('saveCsv').onclick = () => {
   const ks = PRESET[state.move][state.view];
   const rows = [['time_s', ...ks.map((k) => `${k}_deg`), ...ks.map((k) => `${k}_confidence`)].join(',')];
@@ -690,6 +921,11 @@ function maxOf(key, abs) { let m = null; for (const f of state.frames) { const v
 function meanOf(key) { let s = 0, n = 0; for (const f of state.frames) { const v = f.m && f.m[key]; if (isFinite(v) && (f.q[key] ?? 0) > .5) { s += v; n++; } } return n ? s / n : null; }
 const rnd = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10);
 function buildSummary() {
+  if (state.move === 'posture') {
+    const views = {}; for (const [v, R] of Object.entries(state.pv)) { views[v] = {}; PV_KEYS[v].forEach((k) => { if (isFinite(R.m[k])) views[v][k] = rnd(R.m[k]); }); }
+    if (!Object.keys(views).length && !state.height) throw new Error('Add at least one photo or a standing height.');
+    return { movement: 'posture', view: state.view, duration_s: 0, quality: Math.round((state.quality || 0) * 100) / 100, scale: 1, posture: { views, ...(state.height ? { height: state.height } : {}) } };
+  }
   const s = { movement: state.move, view: state.view, duration_s: Math.min(60, Math.round(state.dur / (state.scale || 1) * 100) / 100), quality: Math.round((state.quality || 0) * 100) / 100, scale: state.scale || 1 };
   if (state.timingOnly) {
     if (state.gates.length < 2) throw new Error('Mark the start and at least one cone first (Timing gates).');
@@ -713,6 +949,7 @@ function buildSummary() {
   return s;
 }
 function momentsList() {
+  if (state.move === 'posture') return [];
   const ks = PRESET[state.move][state.view];
   return [...state.auto, ...state.marks].slice(0, 20).map((e) => { const f = state.frames[e.i], v = {}; ks.forEach((k) => (v[k] = f.m && isFinite(f.m[k]) ? rnd(f.m[k]) : null)); return { label: e.label.slice(0, 60), t: Math.round(f.t * 100) / 100, values: v }; });
 }
@@ -759,9 +996,9 @@ async function makePdf(res, frameJpg, athlete) {
   // header
   doc.setFillColor(...NAVY); doc.rect(0, 0, W, 38, 'F');
   const logo = await logoData(); if (logo) { doc.setFillColor(255, 255, 255); doc.roundedRect(M - 1, 7, 26, 24, 2, 2, 'F'); doc.addImage(logo, 'JPEG', M, 8, 24, 22); }
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(19); doc.text('MOVEMENT ANALYSIS REPORT', M + 30, 18);
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(19); doc.text(state.move === 'posture' ? 'POSTURE AND GROWTH REPORT' : 'MOVEMENT ANALYSIS REPORT', M + 30, 18);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(207, 224, 245);
-  doc.text(pdfText(`${athlete} · ${rb.name} · ${state.view === 'side' ? 'side-on' : 'front-on'} · ${new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}`), M + 30, 26);
+  doc.text(pdfText(`${athlete} · ${rb.name} · ${state.move === 'posture' ? (Object.keys(state.pv || {}).length ? Object.keys(state.pv).map((v) => PV_NAME[v].toLowerCase()).join(', ') : 'measurements') : state.view === 'side' ? 'side-on' : 'front-on'} · ${new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}`), M + 30, 26);
   y = 48;
   // score block + key frame
   const bc = BAND[rb.band] || ROYAL;
@@ -784,7 +1021,7 @@ async function makePdf(res, frameJpg, athlete) {
     y += 2;
   }
   // measurements
-  if (rb.findings.length) h2('Your technique');
+  if (rb.findings.length) h2(state.move === 'posture' ? 'Your alignment' : 'Your technique');
   if (rb.findings.length) { doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('WHAT WE MEASURED', M, y); doc.text('RESULT', M + 82, y); doc.text('TARGET', M + 124, y); y += 2.5; doc.setDrawColor(217, 225, 234); doc.setLineWidth(.3); doc.line(M, y, W - M, y); y += 4.5; }
   (rb.findings.length ? rb.findings : []).forEach((f) => { need(10); const [lab, col] = ST[f.status]; doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(pdfText(f.label), 76), M, y);
     doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfText(f.value), 40), M + 82, y); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(doc.splitTextToSize(pdfText(f.target), 38), M + 124, y);
@@ -815,7 +1052,8 @@ async function putFile(u, blob) {
   const r = await fetch(u.url, { method: 'PUT', headers: u.headers || {}, body: form, credentials: u.url.startsWith('/') ? 'same-origin' : 'omit' });
   if (!r.ok) throw new Error(`Upload failed (${r.status}). Check your connection and try again.`);
 }
-function frameJpegAtPeak() { return new Promise(async (res) => { const pk = state.auto[0] ? state.auto[0].i : state.idx; go(pk); await seek(state.frames[pk].t); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; composeFrame(c.getContext('2d'), 1080, 1350, pk); c.toBlob((b) => res(b), 'image/jpeg', .85); }); }
+function frameJpegAtPeak() { return new Promise(async (res) => {
+  if (state.move === 'posture') { const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; composePosture(c.getContext('2d'), 1080, 1350); c.toBlob((b) => res(b), 'image/jpeg', .85); return; } const pk = state.auto[0] ? state.auto[0].i : state.idx; go(pk); await seek(state.frames[pk].t); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; composeFrame(c.getContext('2d'), 1080, 1350, pk); c.toBlob((b) => res(b), 'image/jpeg', .85); }); }
 const rProg = (f, t) => { $('rBarBox').classList.remove('hidden'); $('rBar').style.width = Math.round(f * 100) + '%'; $('rNote').textContent = t; };
 $('makeReport').onclick = async () => {
   stop(); const btn = $('makeReport'); btn.disabled = true; $('rDone').classList.add('hidden');
@@ -832,7 +1070,7 @@ $('makeReport').onclick = async () => {
     const store = $('store').checked, send = $('sendNow').checked;
     if (send && !(customer && customer.email)) throw new Error('This client has no email. Add one to their profile, or untick “Email the report”.');
     if (send && !store) throw new Error('To email a report link, tick the storage consent box.');
-    const willVideo = store && canRecord();
+    const willVideo = store && canRecord() && state.move !== 'posture';
     const replayType = willVideo && MediaRecorder.isTypeSupported('video/mp4') ? 'mp4' : 'webm';
     rProg(.08, 'Scoring and writing the analysis…');
     const res = await apiJson('/api/admin/movement', { body: { customer_id: customer ? customer.id : null, athlete_name: athlete, athlete_email: customer ? customer.email : null, summary: buildSummary(), moments: momentsList(), offer_service_id: $('offer').value || null, storage_consent: store, video_type: replayType } });
@@ -859,7 +1097,7 @@ $('makeReport').onclick = async () => {
     $('rBarBox').classList.add('hidden'); $('rNote').textContent = (e && e.message) || String(e);
   } finally { btn.disabled = false; }
 };
-window.__mv = { state, start, compute };
+window.__mv = { state, start, compute, startPosture, photos, composePosture };
 </script>
 </body>
 </html>

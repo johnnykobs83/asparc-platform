@@ -667,7 +667,7 @@ export interface MovementAnalysis {
   customer_id: Uuid | null;
   athlete_name: string;
   athlete_email: string | null;
-  movement: 'squat' | 'run' | 'land' | 'slsq' | 'hinge' | 'jump' | 'djump' | 'sprint' | 'custom';
+  movement: 'squat' | 'run' | 'land' | 'slsq' | 'hinge' | 'jump' | 'djump' | 'sprint' | 'posture' | 'custom';
   view: 'side' | 'front';
   duration_s: number;
   quality: number;

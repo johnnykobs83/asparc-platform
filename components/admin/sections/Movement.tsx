@@ -5,7 +5,7 @@ import { api, fmtDate, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorNote, KV, Loading, Notice, PageHeader, Panel, useToast, type Column } from '../ui';
 
 const TOOL = '/admin/tools/movement';
-const NAMES: Record<string, string> = { squat: 'Squat / lunge', run: 'Running', land: 'Landing', slsq: 'Single-leg squat', hinge: 'Hip hinge', jump: 'Vertical jump', djump: 'Drop jump', sprint: 'Sprint test', posture: 'Posture', custom: 'Movement' };
+const NAMES: Record<string, string> = { squat: 'Squat / lunge', run: 'Running', land: 'Landing', slsq: 'Single-leg squat', hinge: 'Hip hinge', jump: 'Vertical jump', djump: 'Drop jump', sprint: 'Sprint test', posture: 'Posture and height', custom: 'Movement' };
 const BAND_TONE: Record<string, 'green' | 'blue' | 'amber' | 'red' | 'neutral'> = { Excellent: 'green', Good: 'blue', Fair: 'amber', 'Needs work': 'red', 'Not rated': 'neutral' };
 
 export interface Analysis {
@@ -60,7 +60,7 @@ export function MovementSection({ can }: { can: (p: string) => boolean }) {
   const cols: Column<Analysis>[] = [
     { key: 'date', header: 'Date', render: (a) => fmtDate(a.created_at, false), sortValue: (a) => a.created_at },
     { key: 'athlete', header: 'Athlete', render: (a) => <span><span className="font-medium">{a.athlete_name}</span>{!a.customer_id && <span className="block text-xs text-warn">Not on a client profile</span>}</span>, sortValue: (a) => a.athlete_name.toLowerCase() },
-    { key: 'move', header: 'Movement', render: (a) => `${NAMES[a.movement] ?? a.movement} · ${a.view === 'side' ? 'side' : 'front'}` },
+    { key: 'move', header: 'Movement', render: (a) => (a.movement === 'posture' ? NAMES.posture : `${NAMES[a.movement] ?? a.movement} · ${a.view === 'side' ? 'side' : 'front'}`) },
     { key: 'score', header: 'Rating', render: (a) => <Rating a={a} />, sortValue: (a) => a.score ?? -1 },
     { key: 'status', header: 'Status', render: (a) => <AnalysisStatus a={a} /> },
   ];
@@ -112,6 +112,7 @@ export function MovementSection({ can }: { can: (p: string) => boolean }) {
           <li><b>Side-on is the most accurate view.</b> Read the knee, hip and trunk on the side closest to the camera.</li>
           <li><b>Front-on angles are a screening aid</b> (knee line, pelvis, trunk side lean), not a measurement to report to a decimal.</li>
           <li>Tripod at hip height, square to the movement, 2–4 m away, whole body in frame, good light, one person in shot. 60 fps or slow-mo for running and jumping.</li>
+          <li><b>Posture and height:</b> four still photos (front, back, both sides), phone level at waist height, relaxed stance, fitted clothing. Measure standing and sitting height with a stadiometer or tape; add age and sex for growth-spurt timing in juniors.</li>
           <li>Each result shows a tracking-quality rating. If it’s fair or poor, re-film; poor tracking caps the score.</li>
         </ul>
         <p className="mt-3 text-xs text-muted">Single-camera 2D pose estimation agrees closely with lab motion capture for near-side sagittal knee angles; errors grow for hidden limbs, the ankle and the frontal plane (Wade et al., PLoS One 2023).</p>
@@ -154,7 +155,7 @@ export function AnalysisDetail({ a, canDelete, onChanged, onDeleted, onError }: 
       <KV
         items={[
           ['Rating', a.score == null ? 'Not rated' : `${a.score}/100 · ${a.band}`],
-          ['Movement', `${NAMES[a.movement] ?? a.movement} · ${a.view === 'side' ? 'side-on' : 'front-on'}`],
+          ['Movement', a.movement === 'posture' ? NAMES.posture : `${NAMES[a.movement] ?? a.movement} · ${a.view === 'side' ? 'side-on' : 'front-on'}`],
           ['Athlete email', a.athlete_email ?? '–'],
           ['Tracking quality', `${Math.round(a.quality * 100)}%`],
           ['Video stored', a.video_path ? 'Yes (with consent)' : 'No'],

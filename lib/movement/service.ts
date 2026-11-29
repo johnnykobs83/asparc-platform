@@ -45,7 +45,7 @@ export async function createAnalysis(raw: unknown, session: Session) {
     email = email ?? c.email;
   }
   if (input.offer_service_id && !(await repo.get('services', input.offer_service_id))) throw new HttpError(404, 'Service not found');
-  const rubric = evaluate(input.summary);
+  const rubric = evaluate(input.summary, input.summary.movement === 'posture' ? { previousHeight: await lastHeight(input.customer_id ?? null) } : {});
   const narrative = await writeNarrative(rubric, firstName(name));
   let row = await repo.insert('movement_analyses', {
     customer_id: input.customer_id ?? null,
@@ -72,6 +72,17 @@ export async function createAnalysis(raw: unknown, session: Session) {
     ? { video: { path: f.video, ...(await uploadUrl(f.video)) }, pdf: { path: f.pdf, ...(await uploadUrl(f.pdf)) }, frame: { path: f.frame, ...(await uploadUrl(f.frame)) } }
     : {};
   return { analysis: publicAnalysis(row), link: reportLink(row), rubric, narrative, uploads, history: await historyFor(row) };
+}
+
+/** The client's most recent measured standing height (for growth rate), from earlier posture and height checks. */
+async function lastHeight(customerId: string | null): Promise<{ cm: number; date: string } | null> {
+  if (!customerId) return null;
+  const rows = await db().list('movement_analyses', { eq: { customer_id: customerId, movement: 'posture' }, orderBy: 'created_at', ascending: false, limit: 20 });
+  for (const r of rows) {
+    const cm = (r.summary as { posture?: { height?: { standing_cm?: number } } })?.posture?.height?.standing_cm;
+    if (typeof cm === 'number') return { cm, date: r.created_at };
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ share links

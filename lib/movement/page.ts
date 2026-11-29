@@ -67,15 +67,15 @@ ul.good li::marker{content:"✓  ";color:#1d8a55}ul.work li::marker{content:"→
 details{margin-top:6px}summary{cursor:pointer;font-weight:700;color:#14519c}details ol{font-size:.82rem;color:#566474;padding-left:18px}
 footer{text-align:center;color:#566474;font-size:.82rem;padding:10px 16px 30px}
 </style></head><body>
-<header class="top"><div class="in"><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>${esc(rb.name)} analysis</h1><p>${esc(a.athlete_name)} · ${esc(date)} · ${a.view === 'side' ? 'Side-on' : 'Front-on'} view</p></div></header>
+<header class="top"><div class="in"><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>${esc(rb.name)} analysis</h1><p>${esc(a.athlete_name)} · ${esc(date)} · ${a.movement === 'posture' ? 'Standing posture' : a.view === 'side' ? 'Side-on view' : 'Front-on view'}</p></div></header>
 <main>
 <section class="card score">${rb.score == null && rb.headline_metric ? metricBlock(rb.headline_metric) : ring(rb.score, rb.band)}<div style="flex:1;min-width:220px">${rb.score == null && rb.headline_metric ? '' : `<span class="band" style="background:${BAND_COLOUR[rb.band]}">${esc(rb.band)}</span>`}<h3>${esc(nr.headline)}</h3><p style="margin:0">${esc(nr.summary)}</p></div></section>
 ${(rb.results ?? []).length ? `<section class="card"><h2>Your results</h2><table>${rb.results.map((r) => `<tr><td><b>${esc(r.label)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</td><td style="text-align:right;font-weight:700;white-space:nowrap">${esc(r.value)}</td></tr>`).join('')}</table></section>` : ''}
 ${d.history.length ? `<section class="card"><h2>Your progress</h2><table>${[...d.history, { date: a.created_at, score: a.score, band: a.band, metric: rb.headline_metric ? `${rb.headline_metric.value}${rb.headline_metric.unit ? ' ' + rb.headline_metric.unit : ''}` : null, metric_label: rb.headline_metric?.label ?? null, now: true }].map((h) => `<tr><td>${esc(new Date(h.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Melbourne' }))}${'now' in h ? ' <b>(this test)</b>' : ''}</td><td style="text-align:right">${h.metric ? esc(h.metric) : h.score == null ? '–' : `${h.score}/100`}</td></tr>`).join('')}</table></section>` : ''}
-${media ? `<section class="card"><h2>Your movement</h2>${media}<p class="muted" style="margin:8px 0 0">Slow-motion replay with your joint angles.</p></section>` : ''}
+${media ? `<section class="card"><h2>${a.movement === 'posture' ? 'Your posture' : 'Your movement'}</h2>${media}<p class="muted" style="margin:8px 0 0">${a.movement === 'posture' ? 'Your posture photos with alignment lines and joint angles.' : d.video ? 'Slow-motion replay with your joint angles.' : 'Key moment with your joint angles.'}</p></section>` : ''}
 <section class="card"><h2>What you do well</h2>${list(nr.strengths, 'good')}</section>
 <section class="card"><h2>What to work on</h2>${list(nr.improvements.length ? nr.improvements : rb.cons, 'work')}</section>
-${findings ? `<section class="card"><h2>Your technique</h2><table>${findings}</table></section>` : ''}
+${findings ? `<section class="card"><h2>${a.movement === 'posture' ? 'Your alignment' : 'Your technique'}</h2><table>${findings}</table></section>` : ''}
 <section class="card"><h2>Why it matters: the research</h2><ul>${why}${research}</ul></section>
 ${rb.program.length ? `<section class="card" id="program"><h2>Your 4-week program</h2>${program}
 <div id="optbox">${opted ? '<p class="ok">You’re opted in. ASPARC will be in touch to help you get started.</p>' : '<button class="btn" data-choice="program">Opt in to my program</button>'}
