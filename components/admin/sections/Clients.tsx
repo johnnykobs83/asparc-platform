@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FLAG_LABEL, FLAG_TONE, HEARD_ABOUT, SCREENING_QUESTIONS, type FormFlag } from '@/lib/clients/screening';
 import { api, ApiError, fmtDate, fmtMoney, getParam, label, setParam, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast, type Column } from '../ui';
+import { ClientMovementPanel } from './Movement';
 
 /**
  * The client database. Everyone on the dashboard sees contact details and history.
@@ -284,6 +285,8 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
               <p className="px-4 py-3 text-sm text-muted">No bookings yet.</p>
             )}
           </Panel>
+
+          {can('movement:use') && <ClientMovementPanel customerId={id} />}
 
           {d.data.enquiries.length + d.data.booking_requests.length > 0 && (
             <Panel title="Enquiries" pad={false}>

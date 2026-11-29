@@ -23,6 +23,13 @@ const nextConfig = {
       { source: '/:path*', headers: securityHeaders },
       // Members area: private to signed-in members – never indexed or shared-cached.
       {
+        source: '/report/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
+      {
         source: '/members/:path*',
         headers: [
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },

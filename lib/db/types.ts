@@ -662,6 +662,37 @@ export interface Member {
   updated_at: Iso;
 }
 
+export interface MovementAnalysis {
+  id: Uuid;
+  customer_id: Uuid | null;
+  athlete_name: string;
+  athlete_email: string | null;
+  movement: 'squat' | 'run' | 'land' | 'slsq' | 'hinge' | 'custom';
+  view: 'side' | 'front';
+  duration_s: number;
+  quality: number;
+  summary: Record<string, unknown>;
+  moments: unknown[];
+  rubric: Record<string, unknown>;
+  narrative: Record<string, unknown>;
+  score: number | null;
+  band: string;
+  offer_service_id: Uuid | null;
+  storage_consent: boolean;
+  video_path: string | null;
+  pdf_path: string | null;
+  thumb_path: string | null;
+  share_nonce: string | null;
+  share_expires_at: Iso | null;
+  emailed_at: Iso | null;
+  viewed_at: Iso | null;
+  opted_in_at: Iso | null;
+  opt_in_choice: 'program' | 'book' | 'paid' | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
 export interface Tables {
   customers: Customer;
   academy_sessions: AcademySession;
@@ -695,5 +726,6 @@ export interface Tables {
   client_agreements: ClientAgreement;
   client_invoices: ClientInvoice;
   members: Member;
+  movement_analyses: MovementAnalysis;
 }
 export type TableName = keyof Tables;

@@ -10,6 +10,8 @@ export interface EmailInput {
   text: string;
   entityType?: string;
   entityId?: string | null;
+  /** Base64 file attachments (Resend allows up to 40 MB per email). */
+  attachments?: { filename: string; content: string }[];
 }
 
 export type EmailResult = { status: 'sent' | 'not_configured' | 'failed'; id?: string; error?: string };
@@ -31,7 +33,7 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     const res = await fetchWithTimeout('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: env.resendFrom, to: input.to, subject: input.subject, html: input.html, text: input.text }),
+      body: JSON.stringify({ from: env.resendFrom, to: input.to, subject: input.subject, html: input.html, text: input.text, ...(input.attachments?.length ? { attachments: input.attachments } : {}) }),
     });
     const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!res.ok) throw new Error(`Resend ${res.status}: ${body.message ?? 'error'}`);

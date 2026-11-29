@@ -27,8 +27,6 @@ export async function GET(req: Request) {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex, nofollow',
-      // Camera access for recording, nothing else.
-      'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
     },
   });
 }

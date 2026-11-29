@@ -158,6 +158,11 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   client_agreements: { agreed_value_cents: null, end_date: null, payment_terms_days: 14, inclusions: null, status: 'active' },
   client_invoices: { agreement_id: null, gst_cents: 0, amount_paid_cents: 0, paid_on: null, method: null, status: 'open', stripe_invoice_id: null, hosted_invoice_url: null, notes: null },
   appointments: { service_id: null, status: 'confirmed', notes: null, cancel_reason: null, source: 'website', price_cents: null, final_price_cents: null, price_note: null, series_id: null },
+  movement_analyses: {
+    customer_id: null, athlete_email: null, duration_s: 0, quality: 0, summary: {}, moments: [], rubric: {}, narrative: {}, score: null, band: 'Not rated',
+    offer_service_id: null, storage_consent: false, video_path: null, pdf_path: null, thumb_path: null, share_nonce: null, share_expires_at: null,
+    emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null, created_by: null,
+  },
   members: {
     club: null, team: null, is_guardian: false, athlete_name: null, access_hub: true, access_warmup: true, access_downloads: true, access_biomech: true, active: true,
     password_hash: null, password_set_at: null, invite_nonce: null, invite_expires_at: null, invited_at: null, invited_by: null, last_login_at: null, login_count: 0, notes: null,
@@ -168,6 +173,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
 export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'admin_users',
   'customers',
+  'movement_analyses',
   'conversations',
   'leads',
   'services',
