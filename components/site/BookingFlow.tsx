@@ -204,7 +204,7 @@ export function BookingFlow() {
           {groupBookingMenu(services).map((g) => (
             <optgroup key={g.label} label={g.label}>
               {g.services.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} – {s.duration_minutes} min · {price(s)}</option>
+                <option key={s.id} value={s.id}>{/\bminutes?\b/i.test(s.name) ? `${s.name} · ${price(s)}` : `${s.name} – ${s.duration_minutes} min · ${price(s)}`}</option>
               ))}
             </optgroup>
           ))}
