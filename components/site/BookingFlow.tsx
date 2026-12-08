@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { groupBookingMenu } from '@/lib/bookings/menu';
 
 interface BookableService {
   id: string;
@@ -192,28 +193,39 @@ export function BookingFlow() {
     <div className="grid gap-8">
       <section className="card p-6 sm:p-8" aria-labelledby="bk-service">
         <h2 id="bk-service" className={step}>1. Choose a service</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {services.map((s) => (
-            <button key={s.id} type="button" aria-pressed={s.id === serviceId} className={choice(s.id === serviceId)} onClick={() => { setServiceId(s.id); setPractitionerId(''); setFrom(null); }}>
-              <span className="block font-semibold">{s.name}</span>
-              <span className={`mt-0.5 block text-xs ${s.id === serviceId ? 'text-white/80' : 'text-muted'}`}>{s.duration_minutes} minutes · {price(s)}</span>
-            </button>
+        <label htmlFor="bk-service-select" className="sr-only">Service</label>
+        <select
+          id="bk-service-select"
+          className="field mt-4 sm:max-w-xl"
+          value={serviceId}
+          onChange={(e) => { setServiceId(e.target.value); setPractitionerId(''); setFrom(null); }}
+        >
+          <option value="" disabled>Select a service…</option>
+          {groupBookingMenu(services).map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.services.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} – {s.duration_minutes} min · {price(s)}</option>
+              ))}
+            </optgroup>
           ))}
-        </div>
+        </select>
+        {service && (
+          <p className="mt-3 max-w-xl text-sm text-muted">
+            <span className="font-semibold text-charcoal">{service.duration_minutes} minutes · {price(service)}.</span> {service.summary}
+          </p>
+        )}
       </section>
 
       {service && service.practitioners.length > 1 && (
         <section className="card p-6 sm:p-8" aria-labelledby="bk-who">
           <h2 id="bk-who" className={step}>2. Choose a practitioner</h2>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" aria-pressed={!practitionerId} className={choice(!practitionerId)} onClick={() => setPractitionerId('')}>Any available</button>
+          <label htmlFor="bk-who-select" className="sr-only">Practitioner</label>
+          <select id="bk-who-select" className="field mt-4 sm:max-w-xl" value={practitionerId} onChange={(e) => { setPractitionerId(e.target.value); setFrom(null); }}>
+            <option value="">Any available</option>
             {service.practitioners.map((p) => (
-              <button key={p.id} type="button" aria-pressed={p.id === practitionerId} className={choice(p.id === practitionerId)} onClick={() => setPractitionerId(p.id)}>
-                <span className="block font-semibold">{p.name}</span>
-                {p.title && <span className={`block text-xs ${p.id === practitionerId ? 'text-white/80' : 'text-muted'}`}>{p.title}</span>}
-              </button>
+              <option key={p.id} value={p.id}>{p.name}{p.title ? ` – ${p.title}` : ''}</option>
             ))}
-          </div>
+          </select>
         </section>
       )}
 
