@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { PublicSiteData } from '@/lib/kb/service';
 import { ChatWidget } from '../chat/ChatWidget';
+import { AttributionCapture } from './AttributionCapture';
 import { Footer } from './Footer';
 import { Header } from './Header';
 import { ACADEMY } from '@/lib/academy/config';
@@ -31,6 +32,7 @@ export function SiteShell({ site, children }: { site: PublicSiteData; children: 
       <main id="main">{children}</main>
       <Footer site={site} />
       <ChatWidget services={services} />
+      <AttributionCapture />
     </>
   );
 }

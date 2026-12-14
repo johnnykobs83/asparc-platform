@@ -1,5 +1,5 @@
 import { db } from '../db';
-import type { Channel, Conversation } from '../db/types';
+import type { Attribution, Channel, Conversation } from '../db/types';
 import { logIntegration } from '../integrations/log';
 import { notify } from '../notifications/service';
 import { loadAiContext, type AiContext } from './context';
@@ -29,6 +29,8 @@ interface HandleInput {
   visitorId: string;
   message: string;
   channel?: Channel;
+  /** Where the website visitor came from (Marketing → Results), copied onto any lead the chat saves. */
+  attribution?: Attribution | null;
 }
 
 async function getOrCreateConversation(input: HandleInput): Promise<Conversation> {
@@ -61,7 +63,7 @@ async function record(conversation: Conversation, role: 'user' | 'assistant' | '
   });
 }
 
-async function runOpenAI(conversation: Conversation, userText: string, ctx: AiContext, actions: ChatAction[]) {
+async function runOpenAI(conversation: Conversation, userText: string, ctx: AiContext, actions: ChatAction[], attribution: Attribution | null = null) {
   const history = (await db().list('messages', { eq: { conversation_id: conversation.id }, orderBy: 'created_at', ascending: true }))
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .slice(-MAX_HISTORY);
@@ -78,7 +80,7 @@ async function runOpenAI(conversation: Conversation, userText: string, ctx: AiCo
     if (msg.tool_calls?.length) {
       messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: msg.tool_calls });
       for (const call of msg.tool_calls) {
-        const result = await executeTool(call.function.name, call.function.arguments, { ctx, conversation, actions });
+        const result = await executeTool(call.function.name, call.function.arguments, { ctx, conversation, actions, attribution });
         await record(conversation, 'tool', JSON.stringify(result).slice(0, 2000), {
           tool_name: call.function.name,
           metadata: { arguments: safeArgs(call.function.arguments) },
@@ -184,7 +186,7 @@ export async function handleChatMessage(input: HandleInput): Promise<ChatReply> 
   let mode: ChatReply['mode'] = 'guided';
   if (isOpenAIConfigured()) {
     try {
-      reply = await runOpenAI(conversation, check.sanitized, ctx, actions);
+      reply = await runOpenAI(conversation, check.sanitized, ctx, actions, input.attribution ?? null);
       mode = 'openai';
       if (check.medical && !/doctor|physio|practitioner/i.test(reply)) reply = `${MEDICAL_REDIRECT}\n\n${reply}`;
     } catch (e) {

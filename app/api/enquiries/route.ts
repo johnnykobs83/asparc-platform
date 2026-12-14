@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { handler, clientIp, error, json, readJson } from '@/lib/http/respond';
 import { submitEnquiry } from '@/lib/leads/service';
+import { readAttribution } from '@/lib/marketing/attribution';
 import { rateLimit } from '@/lib/security/ratelimit';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +12,7 @@ export const POST = handler(async (req) => {
   if (!rl.ok) return error('Too many submissions. Please try again shortly.', 429);
   const body = await readJson<Record<string, unknown>>(req, 16_000);
   if (typeof body.website === 'string' && body.website.length > 0) return json({ ok: true }); // honeypot: silently accept
-  const result = await submitEnquiry(body);
+  const result = await submitEnquiry(body, { attribution: readAttribution(req) });
   if (typeof body.conversation_id === 'string') {
     await db().insert('messages', {
       conversation_id: body.conversation_id,

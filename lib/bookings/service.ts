@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { checkInbound } from '../ai/guardrails';
 import { db } from '../db';
-import type { Appointment, Customer, Practitioner, Service, WeeklyHours } from '../db/types';
+import type { Appointment, Attribution, Customer, Practitioner, Service, WeeklyHours } from '../db/types';
+import { checkPromo, redeemPromo } from '../marketing/promo';
 import { emailLayout, sendEmail } from '../integrations/resend';
 import { listKnowledge, listServices } from '../kb/service';
 import { notify } from '../notifications/service';
@@ -213,6 +214,13 @@ export const BookingSchema = z
       .transform((v) => (v ? v : undefined)),
     consent_contact: z.boolean().optional(),
     consent_marketing: z.boolean().optional().default(false),
+    /** Offer code from Marketing → Links & codes (checked again here, never trusted from the browser). */
+    promo_code: z
+      .string()
+      .trim()
+      .max(40)
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     website: z.string().max(0).optional(),
   })
   .superRefine((v, ctx) => {
@@ -260,6 +268,11 @@ export async function insertAppointment(row: Partial<Appointment>): Promise<Appo
       const { series_id: _s, ...rest } = row;
       return insertAppointment(rest);
     }
+    // Marketing columns arrive with migration 000019; until then the booking is saved without them.
+    if (('attribution' in row || 'promo_code' in row) && /attribution|promo_code/.test(String(e)) && /PGRST204|42703|column|schema cache/i.test(String(e))) {
+      const { attribution: _a, promo_code: _c, ...rest } = row;
+      return insertAppointment(rest);
+    }
     if (!isMissingPriceColumn(e)) throw e;
     const { price_cents: _p, final_price_cents: _f, price_note: _n, ...rest } = row;
     return db().insert('appointments', rest);
@@ -282,7 +295,7 @@ async function locationLine(): Promise<string> {
 }
 
 /** Creates a confirmed appointment. Throws BookingError (409) if the time is no longer free. */
-export async function createBooking(raw: unknown, nowMs = Date.now()): Promise<BookingConfirmation> {
+export async function createBooking(raw: unknown, nowMs = Date.now(), opts: { attribution?: Attribution | null } = {}): Promise<BookingConfirmation> {
   const b = BookingSchema.parse(raw);
   if (b.website) throw new BookingError(400, 'Invalid request');
   const repo = db();
@@ -306,9 +319,14 @@ export async function createBooking(raw: unknown, nowMs = Date.now()): Promise<B
   }
   if (!practitioner) throw new BookingError(409, SLOT_TAKEN);
 
+  // Offer code: checked before anything is saved (first-visit offers look at earlier bookings).
+  const promo = b.promo_code ? await checkPromo(b.promo_code, service, b.email, new Date(nowMs)) : null;
+  if (promo && !promo.ok) throw new BookingError(422, promo.message, { promo_code: promo.message });
+
   const customer = await upsertBookingCustomer(b);
   const endsMs = startMs + service.duration_minutes * 60000;
   const listPrice = service.price_status === 'on_enquiry' ? null : service.price_cents;
+  const finalPrice = promo?.ok ? promo.finalCents : listPrice;
   let appointment: Appointment;
   try {
     appointment = await insertAppointment({
@@ -324,6 +342,8 @@ export async function createBooking(raw: unknown, nowMs = Date.now()): Promise<B
       notes: b.notes ? checkInbound(b.notes).sanitized : null,
       source: 'website',
       price_cents: listPrice,
+      ...(promo?.ok ? { final_price_cents: promo.finalCents, price_note: promo.note, promo_code: promo.promo.code } : {}),
+      ...(opts.attribution ? { attribution: opts.attribution } : {}),
     });
   } catch (e) {
     // The database's no-overlap rule rejected it: someone else booked the same time a moment earlier.
@@ -331,17 +351,20 @@ export async function createBooking(raw: unknown, nowMs = Date.now()): Promise<B
     throw e;
   }
 
+  if (promo?.ok) await redeemPromo(promo.promo);
+
   const when = whenText(appointment.starts_at);
+  const priceText = finalPrice == null ? '' : promo?.ok ? `${dollars(finalPrice)} with code ${promo.promo.code} (usually ${dollars(promo.listCents)})` : dollars(finalPrice);
   await notify({
     type: 'booking_request',
     title: `Booked online: ${service.name} – ${when}`,
-    body: `${customer.full_name} booked ${service.name}${listPrice != null ? ` (${dollars(listPrice)})` : ''} with ${practitioner.name} for ${when}. This booking is confirmed – no action is needed unless you want to change it.\n${customer.email ?? ''}${customer.phone ? ` · ${customer.phone}` : ''}`,
+    body: `${customer.full_name} booked ${service.name}${priceText ? ` (${priceText})` : ''} with ${practitioner.name} for ${when}. This booking is confirmed – no action is needed unless you want to change it.\n${customer.email ?? ''}${customer.phone ? ` · ${customer.phone}` : ''}`,
     linkPath: '/admin/bookings',
   });
 
   if (customer.email) {
     const address = await locationLine();
-    const lines = [`${service.name} (${service.duration_minutes} minutes)`, `With ${practitioner.name}`, when, listPrice != null ? `Price: ${dollars(listPrice)}` : '', address].filter(Boolean);
+    const lines = [`${service.name} (${service.duration_minutes} minutes)`, `With ${practitioner.name}`, when, priceText ? `Price: ${priceText}` : '', address].filter(Boolean);
     await sendEmail({
       to: [customer.email],
       subject: `Your ASPARC booking is confirmed – ${when}`,

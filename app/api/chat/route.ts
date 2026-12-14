@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { handleChatMessage } from '@/lib/ai/receptionist';
 import { clientIp, error, handler, json, readJson } from '@/lib/http/respond';
+import { readAttribution } from '@/lib/marketing/attribution';
 import { rateLimit } from '@/lib/security/ratelimit';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,6 @@ export const POST = handler(async (req) => {
   const rl = rateLimit(`chat:${ip}`, 30, 5 * 60_000);
   if (!rl.ok) return error('You are sending messages too quickly. Please wait a moment.', 429);
   const body = Body.parse(await readJson(req, 4000));
-  const reply = await handleChatMessage({ ...body, channel: 'website' });
+  const reply = await handleChatMessage({ ...body, channel: 'website', attribution: readAttribution(req) });
   return json(reply);
 });

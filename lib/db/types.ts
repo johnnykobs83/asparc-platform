@@ -111,6 +111,9 @@ export interface Customer {
   emergency_contact_phone?: string | null;
   sport?: string | null;
   club?: string | null;
+  /** Marketing (migration 000019): when they last unsubscribed from news emails, and opting out of review requests. */
+  marketing_unsubscribed_at?: Iso | null;
+  review_opt_out?: boolean;
   created_at: Iso;
   updated_at: Iso;
 }
@@ -164,6 +167,8 @@ export interface Lead {
   hubspot_deal_id: string | null;
   hubspot_sync_status: SyncStatus;
   hubspot_synced_at: Iso | null;
+  /** Where they came from – tracked link, ad click or UTM tags (migration 000019). */
+  attribution?: Attribution | null;
   created_at: Iso;
   updated_at: Iso;
 }
@@ -375,6 +380,9 @@ export interface Appointment {
   final_price_cents?: number | null;
   price_note?: string | null;
   source: string;
+  /** Where an online booking came from, and the offer code used (migration 000019). */
+  attribution?: Attribution | null;
+  promo_code?: string | null;
   created_at: Iso;
   updated_at: Iso;
 }
@@ -724,6 +732,123 @@ export interface MovementReport {
   updated_at: Iso;
 }
 
+// ------------------------------------------------------------------ marketing (migration 000019)
+/** Where a visitor came from, kept for 30 days in a first-party cookie. */
+export interface Attribution {
+  source: string;
+  medium: string | null;
+  campaign: string | null;
+  /** Tracked link slug (asparc.com.au/go/<slug>) when they came through one. */
+  link: string | null;
+  /** An ad click id was present (gclid = Google Ads, fbclid = Meta). The id itself is not kept. */
+  click: 'gclid' | 'fbclid' | null;
+  landing: string | null;
+  at: Iso;
+}
+
+export interface MarketingLink {
+  id: Uuid;
+  slug: string;
+  name: string;
+  channel: string;
+  campaign: string | null;
+  destination: string;
+  clicks: number;
+  last_clicked_at: Iso | null;
+  active: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface PromoCode {
+  id: Uuid;
+  code: string;
+  description: string;
+  discount_type: 'percent' | 'amount';
+  /** Percent (1–100) or cents. */
+  discount_value: number;
+  /** Service slugs it applies to; empty = every service with a price. */
+  service_slugs: string[];
+  starts_on: string | null;
+  ends_on: string | null;
+  max_uses: number | null;
+  uses: number;
+  first_visit_only: boolean;
+  campaign: string | null;
+  active: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface EmailCampaign {
+  id: Uuid;
+  name: string;
+  subject: string;
+  preheader: string | null;
+  heading: string;
+  body: string;
+  cta_label: string | null;
+  cta_url: string | null;
+  status: 'draft' | 'sending' | 'sent';
+  recipients: number;
+  sent_count: number;
+  failed_count: number;
+  test_sent_at: Iso | null;
+  started_at: Iso | null;
+  sent_at: Iso | null;
+  sent_by: string | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface EmailSend {
+  id: Uuid;
+  campaign_id: Uuid;
+  customer_id: Uuid | null;
+  email: string;
+  status: 'queued' | 'sent' | 'failed' | 'skipped';
+  provider_id: string | null;
+  error: string | null;
+  sent_at: Iso | null;
+  created_at: Iso;
+}
+
+export interface ReviewRequest {
+  id: Uuid;
+  customer_id: Uuid;
+  appointment_id: Uuid | null;
+  email: string;
+  status: 'sent' | 'failed' | 'skipped';
+  error: string | null;
+  sent_at: Iso | null;
+  created_by: string | null;
+  created_at: Iso;
+}
+
+export const SOCIAL_CHANNELS = ['instagram', 'facebook', 'google', 'tiktok', 'other'] as const;
+export const SOCIAL_FORMATS = ['reel', 'carousel', 'image', 'story', 'post'] as const;
+export const SOCIAL_STATUSES = ['idea', 'draft', 'ready', 'posted'] as const;
+export interface SocialPost {
+  id: Uuid;
+  post_date: string;
+  channel: (typeof SOCIAL_CHANNELS)[number];
+  format: (typeof SOCIAL_FORMATS)[number];
+  title: string;
+  caption: string;
+  hashtags: string;
+  status: (typeof SOCIAL_STATUSES)[number];
+  media_url: string | null;
+  link_id: Uuid | null;
+  posted_url: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
 export interface Tables {
   customers: Customer;
   academy_sessions: AcademySession;
@@ -759,5 +884,11 @@ export interface Tables {
   members: Member;
   movement_analyses: MovementAnalysis;
   movement_reports: MovementReport;
+  marketing_links: MarketingLink;
+  promo_codes: PromoCode;
+  email_campaigns: EmailCampaign;
+  email_sends: EmailSend;
+  review_requests: ReviewRequest;
+  social_posts: SocialPost;
 }
 export type TableName = keyof Tables;

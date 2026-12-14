@@ -13,6 +13,7 @@ export const SECTIONS = [
   { key: 'members', label: 'Members & Resources', icon: 'M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6l7-3zm-3 9l2 2 4-4' },
   { key: 'movement', label: 'Movement Analysis', icon: 'M13 4a2 2 0 11-4 0 2 2 0 014 0zm-3 4l-3 5 4 2-2 6m3-13l3 4 4 1m-7-5l-1 6' },
   { key: 'academy', label: 'Academy', icon: 'M12 3l9 5-9 5-9-5 9-5zm-6 8v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5' },
+  { key: 'marketing', label: 'Marketing', icon: 'M3 11v2a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1zm13-3a5 5 0 010 8m2.5-10.5a8.5 8.5 0 010 13', permission: 'marketing:manage' },
   { key: 'revenue', label: 'Revenue', icon: 'M12 3v18m4-14H10a3 3 0 000 6h4a3 3 0 010 6H7' },
   { key: 'billing', label: 'Club Billing', icon: 'M3 7h18v12H3V7zm5-3h8v3H8V4zm-5 8h18', permission: 'finance:manage' },
   { key: 'knowledge-base', label: 'AI Knowledge Base', icon: 'M5 4h11l3 3v13H5V4zm4 6h6m-6 4h6' },

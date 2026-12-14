@@ -1,5 +1,5 @@
 import { db } from '../db';
-import type { Conversation } from '../db/types';
+import type { Attribution, Conversation } from '../db/types';
 import { searchKnowledgeItems } from '../kb/service';
 import { submitEnquiry } from '../leads/service';
 import { notify } from '../notifications/service';
@@ -138,6 +138,7 @@ export interface ToolRuntime {
   ctx: AiContext;
   conversation: Conversation;
   actions: ChatAction[];
+  attribution?: Attribution | null;
 }
 
 export async function flagConversation(conversation: Conversation, reason: string, escalate = false) {
@@ -219,7 +220,7 @@ export async function executeTool(name: string, rawArgs: string, rt: ToolRuntime
           athlete_age_group: str('athlete_age_group'),
           details: str('details'),
           conversation_id: rt.conversation.id,
-        });
+        }, { attribution: rt.attribution ?? null });
         return { saved: true, lead_reference: res.leadId.slice(0, 8), note: 'Details passed to the team. Nothing is booked or confirmed.' };
       } catch (e) {
         const msg = e instanceof Error && 'issues' in e ? JSON.stringify((e as { issues: unknown }).issues) : 'validation failed';

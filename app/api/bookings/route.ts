@@ -1,5 +1,6 @@
 import { BookingError, createBooking, listBookableServices } from '@/lib/bookings/service';
 import { clientIp, error, handler, json, readJson } from '@/lib/http/respond';
+import { readAttribution } from '@/lib/marketing/attribution';
 import { rateLimit } from '@/lib/security/ratelimit';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export const POST = handler(async (req) => {
   const body = await readJson<Record<string, unknown>>(req, 8_000);
   if (typeof body.website === 'string' && body.website.length > 0) return json({ ok: true }); // honeypot: silently accept
   try {
-    const c = await createBooking(body);
+    const c = await createBooking(body, Date.now(), { attribution: readAttribution(req) });
     return json(
       {
         ok: true,
@@ -22,14 +23,16 @@ export const POST = handler(async (req) => {
         when: c.when,
         service: c.appointment.service_name,
         practitioner: c.practitioner.name,
-        price_cents: c.appointment.price_cents ?? null,
+        price_cents: c.appointment.final_price_cents ?? c.appointment.price_cents ?? null,
+        list_price_cents: c.appointment.price_cents ?? null,
+        promo_code: c.appointment.promo_code ?? null,
         starts_at: c.appointment.starts_at,
         ends_at: c.appointment.ends_at,
       },
       201,
     );
   } catch (e) {
-    if (e instanceof BookingError) return error(e.message, e.status);
+    if (e instanceof BookingError) return error(e.message, e.status, e.fields ? { fields: e.fields } : {});
     throw e;
   }
 });

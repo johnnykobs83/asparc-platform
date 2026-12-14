@@ -16,6 +16,7 @@ import { FootballAcademySection } from './sections/FootballAcademy';
 import { ClientsSection } from './sections/Clients';
 import { MembersSection } from './sections/Members';
 import { MovementSection } from './sections/Movement';
+import { MarketingSection } from './sections/Marketing';
 import { IntegrationsSection, NotificationsSection, ReportsSection, RevenueSection, SettingsSection } from './sections/System';
 
 export interface Me {
@@ -48,6 +49,7 @@ export function AdminApp({ section }: { section: string }) {
       case 'members': return can('members:view') ? <MembersSection can={can} /> : <NoAccess />;
       case 'movement': return can('movement:use') ? <MovementSection can={can} /> : <NoAccess />;
       case 'academy': return (<><FootballAcademySection can={can} /><AcademySection can={can} /></>);
+      case 'marketing': return can('marketing:manage') ? <MarketingSection /> : <NoAccess />;
       case 'revenue': return can('revenue:view') ? <RevenueSection /> : <NoAccess />;
       case 'knowledge-base': return <KnowledgeSection can={can} />;
       case 'pricing': return <PricingSection can={can} />;

@@ -168,6 +168,12 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
     offer_service_id: null, storage_consent: false, pdf_path: null, thumb_path: null, share_nonce: null, share_expires_at: null,
     emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null, created_by: null,
   },
+  marketing_links: { campaign: null, clicks: 0, last_clicked_at: null, active: true, created_by: null },
+  promo_codes: { service_slugs: [], starts_on: null, ends_on: null, max_uses: null, uses: 0, first_visit_only: false, campaign: null, active: true, created_by: null },
+  email_campaigns: { preheader: null, cta_label: null, cta_url: null, status: 'draft', recipients: 0, sent_count: 0, failed_count: 0, test_sent_at: null, started_at: null, sent_at: null, sent_by: null, created_by: null },
+  email_sends: { customer_id: null, status: 'queued', provider_id: null, error: null, sent_at: null },
+  review_requests: { appointment_id: null, error: null, sent_at: null, created_by: null },
+  social_posts: { caption: '', hashtags: '', status: 'idea', media_url: null, link_id: null, posted_url: null, notes: null, created_by: null },
   members: {
     club: null, team: null, is_guardian: false, athlete_name: null, access_hub: true, access_warmup: true, access_downloads: true, access_biomech: true, active: true,
     password_hash: null, password_set_at: null, invite_nonce: null, invite_expires_at: null, invited_at: null, invited_by: null, last_login_at: null, login_count: 0, notes: null,
@@ -200,4 +206,8 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'academy_sessions',
   'academy_enrolments',
   'members',
+  'marketing_links',
+  'promo_codes',
+  'email_campaigns',
+  'social_posts',
 ]);

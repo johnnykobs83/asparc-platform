@@ -29,7 +29,11 @@ interface Confirmation {
   service: string;
   practitioner: string;
   price_cents?: number | null;
+  list_price_cents?: number | null;
+  promo_code?: string | null;
 }
+type PromoState = { ok: true; code: string; description: string; list_cents: number; final_cents: number; first_visit_only: boolean } | { ok: false; message: string };
+const money = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
 
 const TZ = 'Australia/Melbourne';
 const timeFmt = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
@@ -64,6 +68,9 @@ export function BookingFlow() {
   const [message, setMessage] = useState('');
   const [state, setState] = useState<'idle' | 'sending'>('idle');
   const [done, setDone] = useState<Confirmation | null>(null);
+  const [code, setCode] = useState('');
+  const [promo, setPromo] = useState<PromoState | null>(null);
+  const [checkingCode, setCheckingCode] = useState(false);
 
   useEffect(() => {
     fetch('/api/bookings', { cache: 'no-store' })
@@ -71,7 +78,10 @@ export function BookingFlow() {
       .then((d: { services?: BookableService[] }) => {
         const list = d.services ?? [];
         setServices(list);
-        const wanted = new URLSearchParams(window.location.search).get('service');
+        const params = new URLSearchParams(window.location.search);
+        const wanted = params.get('service');
+        const offer = params.get('code');
+        if (offer && /^[A-Za-z0-9-]{3,24}$/.test(offer)) setCode(offer.toUpperCase());
         const match = list.find((s) => s.slug === wanted || s.id === wanted || s.name === wanted);
         if (match) setServiceId(match.id);
         else if (list.length === 1) setServiceId(list[0].id);
@@ -80,6 +90,21 @@ export function BookingFlow() {
   }, []);
 
   const service = useMemo(() => services?.find((s) => s.id === serviceId) ?? null, [services, serviceId]);
+  useEffect(() => setPromo(null), [serviceId]);
+
+  async function applyCode(email?: string) {
+    if (!service || !code.trim()) return;
+    setCheckingCode(true);
+    try {
+      const r = await fetch('/api/bookings/promo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.trim(), service_id: service.id, email: email || undefined }) });
+      const body = (await r.json()) as PromoState & { error?: string; message?: string };
+      setPromo(r.ok ? body : { ok: false, message: body.error ?? 'We could not check that code.' });
+    } catch {
+      setPromo({ ok: false, message: 'We could not check that code. Please try again.' });
+    } finally {
+      setCheckingCode(false);
+    }
+  }
 
   const loadSlots = useCallback(async () => {
     if (!serviceId) return;
@@ -132,6 +157,7 @@ export function BookingFlow() {
           notes: f.get('notes') || undefined,
           consent_contact: f.get('consent_contact') === 'on',
           consent_marketing: f.get('consent_marketing') === 'on',
+          promo_code: code.trim() || undefined,
           website: f.get('website') || undefined,
         }),
       });
@@ -163,7 +189,15 @@ export function BookingFlow() {
           <div><dt className="text-xs uppercase tracking-wider text-muted">Service</dt><dd className="font-semibold">{done.service}</dd></div>
           <div><dt className="text-xs uppercase tracking-wider text-muted">When</dt><dd className="font-semibold">{done.when}</dd></div>
           <div><dt className="text-xs uppercase tracking-wider text-muted">With</dt><dd className="font-semibold">{done.practitioner}</dd></div>
-          {done.price_cents != null && <div><dt className="text-xs uppercase tracking-wider text-muted">Price</dt><dd className="font-semibold">${done.price_cents % 100 ? (done.price_cents / 100).toFixed(2) : done.price_cents / 100}</dd></div>}
+          {done.price_cents != null && (
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-muted">Price</dt>
+              <dd className="font-semibold">
+                {money(done.price_cents)}
+                {done.promo_code && done.list_price_cents != null && done.list_price_cents !== done.price_cents && <span className="font-normal text-muted"> with code {done.promo_code} (usually {money(done.list_price_cents)})</span>}
+              </dd>
+            </div>
+          )}
           <div><dt className="text-xs uppercase tracking-wider text-muted">Reference</dt><dd className="font-semibold">{done.reference}</dd></div>
         </dl>
         <p className="mt-6 text-sm text-muted">
@@ -293,6 +327,44 @@ export function BookingFlow() {
               <p className="mt-1 text-xs text-muted">Please don&apos;t include medical or injury details here – we&apos;ll discuss anything relevant with you directly.</p>
             </div>
           </div>
+          {service.price_status !== 'on_enquiry' && service.price_cents != null && (
+            <div className="grid gap-1.5">
+              <label htmlFor="bk-code" className="field-label">Offer code (optional)</label>
+              <div className="flex max-w-sm gap-2">
+                <input
+                  id="bk-code"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24));
+                    setPromo(null);
+                  }}
+                  className="field uppercase"
+                  autoComplete="off"
+                  aria-invalid={!!errors.promo_code || promo?.ok === false}
+                  aria-describedby="bk-code-note"
+                />
+                <button
+                  type="button"
+                  className="btn-outline-dark shrink-0 !px-4"
+                  disabled={!code.trim() || checkingCode}
+                  onClick={(e) => void applyCode(String(new FormData(e.currentTarget.form!).get('email') ?? ''))}
+                >
+                  {checkingCode ? 'Checking…' : 'Apply'}
+                </button>
+              </div>
+              <p id="bk-code-note" className="text-xs" aria-live="polite">
+                {promo?.ok ? (
+                  <span className="font-medium text-success">
+                    {promo.code} applied: {money(promo.final_cents)} instead of {money(promo.list_cents)}.{promo.first_visit_only ? ' First visits only.' : ''}
+                  </span>
+                ) : promo && !promo.ok ? (
+                  <span className="font-medium text-danger">{promo.message}</span>
+                ) : errors.promo_code ? (
+                  <span className="font-medium text-danger">{errors.promo_code}</span>
+                ) : null}
+              </p>
+            </div>
+          )}
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
             <label>Website <input name="website" tabIndex={-1} autoComplete="off" /></label>
           </div>

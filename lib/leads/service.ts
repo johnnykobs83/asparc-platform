@@ -5,6 +5,7 @@ import {
   AGE_GROUPS,
   LEAD_STAGE_LABELS,
   LEAD_TYPE_LABELS,
+  type Attribution,
   type Customer,
   type Lead,
   type LeadSource,
@@ -142,6 +143,19 @@ async function upsertCustomer(e: Enquiry, source: LeadSource): Promise<Customer>
   });
 }
 
+/** Saves a lead; before migration 000019 the attribution column doesn't exist, so it's left off. */
+async function insertLead(row: Partial<Lead>): Promise<Lead> {
+  try {
+    return await db().insert('leads', row);
+  } catch (e) {
+    if ('attribution' in row && /attribution/.test(String(e)) && /PGRST204|42703|column|schema cache/i.test(String(e))) {
+      const { attribution: _a, ...rest } = row;
+      return db().insert('leads', rest);
+    }
+    throw e;
+  }
+}
+
 function composeDetails(e: Enquiry): string | undefined {
   const parts = [
     e.details,
@@ -160,7 +174,7 @@ function composeDetails(e: Enquiry): string | undefined {
  * Creates/updates the customer, creates the lead (+ booking request / academy
  * registration), notifies management and syncs to HubSpot.
  */
-export async function submitEnquiry(raw: unknown, opts: { sourceOverride?: LeadSource } = {}): Promise<EnquiryResult> {
+export async function submitEnquiry(raw: unknown, opts: { sourceOverride?: LeadSource; attribution?: Attribution | null } = {}): Promise<EnquiryResult> {
   const e = EnquirySchema.parse(raw);
   if (e.website) throw new Error('spam');
   if (e.consent_contact !== true) throw new Error('consent required'); // unreachable – enforced by schema
@@ -185,7 +199,8 @@ export async function submitEnquiry(raw: unknown, opts: { sourceOverride?: LeadS
   });
 
   const followUpDue = new Date(Date.now() + (q.priority === 'high' ? 4 : 24) * 3600_000).toISOString();
-  const lead = await repo.insert('leads', {
+  const lead = await insertLead({
+    ...(opts.attribution ? { attribution: opts.attribution } : {}),
     customer_id: customer.id,
     conversation_id: e.conversation_id ?? null,
     lead_type: leadType,
