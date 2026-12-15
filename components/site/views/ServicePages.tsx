@@ -5,7 +5,7 @@ import type { PublicSiteData } from '@/lib/kb/service';
 import { ACADEMY, ACADEMY_GROUPS } from '@/lib/academy/config';
 import { AcademyEnrol } from '../AcademyEnrol';
 import { EnquiryForm } from '../EnquiryForm';
-import { Check, CtaBand, DraftBadge, FeaturedOffer, ImageSlot, OfferPrice, PageHero, PayLink, PayOrBook, PendingBadge, Section, SectionHeading, ServiceStatus, SpecialBadge, cx, enquireHref, featuredServices, isOnSpecial, perPerson, priceText } from '../ui';
+import { Check, CtaBand, DraftBadge, FeaturedOffer, ImageSlot, OfferPrice, SummaryText, PageHero, PayLink, PayOrBook, PendingBadge, Section, SectionHeading, ServiceStatus, SpecialBadge, cx, enquireHref, featuredServices, isOnSpecial, perPerson, priceText } from '../ui';
 
 const opts = (site: PublicSiteData) => site.services.filter((s) => s.availability !== 'unavailable').map((s) => ({ name: s.name, category: s.category }));
 
@@ -23,7 +23,7 @@ function ServiceGrid({ services, numbered = true }: { services: Service[]; numbe
               {special && <SpecialBadge>{s.offer_label || 'Special'}</SpecialBadge>}
             </div>
             <h3 className="mt-3 text-2xl uppercase leading-tight">{s.name}</h3>
-            <p className="mt-3 flex-1 text-[15px] leading-relaxed text-muted">{s.summary}</p>
+            <SummaryText text={s.summary} className="mt-3 flex-1 text-[15px] leading-relaxed text-muted" />
             {special && priceText(s) ? (
               <div className="mt-5 border-t border-line pt-4">
                 <OfferPrice s={s} size="md" />

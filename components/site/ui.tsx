@@ -234,6 +234,31 @@ export function PayOrBook({ s, className }: { s: Service; className: string }) {
   );
 }
 
+/**
+ * A service summary as staff typed it: plain sentences stay a paragraph; lines starting
+ * with ">", "-" or "•" become a ticked list (the 6-Week Program is written that way).
+ */
+export function SummaryText({ text, className = '', dark = false }: { text: string; className?: string; dark?: boolean }) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const isItem = (l: string) => /^[>•-]\s*/.test(l);
+  if (!lines.some(isItem)) return <p className={className}>{text}</p>;
+  const intro = lines.filter((l) => !isItem(l));
+  const items = lines.filter(isItem).map((l) => l.replace(/^[>•-]\s*/, ''));
+  return (
+    <div className={className}>
+      {intro.map((l) => <p key={l}>{l}</p>)}
+      <ul className="mt-3 space-y-2">
+        {items.map((l) => (
+          <li key={l} className="flex gap-3">
+            <svg className={cx('mt-1 h-4 w-4 shrink-0', dark ? 'text-sky' : 'text-royal')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+            <span>{l}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** "7 of 10 spots left" – counted from real paid bookings / enrolments (lib/site/live.ts). */
 export function SpotsMeter({ spots, dark = false }: { spots: Spots; dark?: boolean }) {
   const pct = Math.round((spots.claimed / spots.limit) * 100);
@@ -264,7 +289,7 @@ export function FeaturedOffer({ s, id, headingLevel = 'h2', showMore = true, spo
         <div className="lg:col-span-7">
           <SpecialBadge dark>{s.offer_label || 'Special'}</SpecialBadge>
           <H className="mt-5 text-balance text-4xl uppercase leading-[0.92] sm:text-6xl">{s.name}</H>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-white/75">{s.summary}</p>
+          <SummaryText text={s.summary} dark className="mt-5 max-w-2xl text-lg leading-relaxed text-white/75" />
         </div>
         <div className="rounded-2xl border border-white/10 bg-white p-7 text-charcoal shadow-2xl sm:p-9 lg:col-span-5">
           <OfferPrice s={s} />
