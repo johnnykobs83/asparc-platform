@@ -799,6 +799,8 @@ export interface EmailCampaign {
   started_at: Iso | null;
   sent_at: Iso | null;
   sent_by: string | null;
+  /** When the campaign bot asked Johnny to approve it (migration 000020). */
+  approval_requested_at?: Iso | null;
   created_by: string | null;
   created_at: Iso;
   updated_at: Iso;
@@ -844,9 +846,37 @@ export interface SocialPost {
   link_id: Uuid | null;
   posted_url: string | null;
   notes: string | null;
+  /** Campaign bot (migration 000020). */
+  media_path?: string | null;
+  bot_drafted_at?: Iso | null;
+  approved_at?: Iso | null;
+  approved_by?: string | null;
+  pack_sent_at?: Iso | null;
+  published_at?: Iso | null;
+  publish_error?: string | null;
   created_by: string | null;
   created_at: Iso;
   updated_at: Iso;
+}
+
+export interface AdSpend {
+  id: Uuid;
+  /** Monday of the week (Melbourne). */
+  week_start: string;
+  channel: 'google_ads' | 'meta_ads';
+  amount_cents: number;
+  entered_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface BotEvent {
+  id: Uuid;
+  kind: 'run' | 'draft' | 'pack' | 'publish' | 'report' | 'alert' | 'approval_request' | 'error';
+  dedupe_key: string | null;
+  summary: string;
+  detail: Record<string, unknown>;
+  created_at: Iso;
 }
 
 export interface Tables {
@@ -890,5 +920,7 @@ export interface Tables {
   email_sends: EmailSend;
   review_requests: ReviewRequest;
   social_posts: SocialPost;
+  ad_spend: AdSpend;
+  bot_events: BotEvent;
 }
 export type TableName = keyof Tables;

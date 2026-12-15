@@ -7,8 +7,8 @@ import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, Loading, Notice, Pa
 // ------------------------------------------------------------------ types
 interface Link { id: string; slug: string; name: string; channel: string; campaign: string | null; destination: string; clicks: number; last_clicked_at: string | null; active: boolean; created_at: string }
 interface Code { id: string; code: string; description: string; discount_type: 'percent' | 'amount'; discount_value: number; service_slugs: string[]; starts_on: string | null; ends_on: string | null; max_uses: number | null; uses: number; first_visit_only: boolean; campaign: string | null; active: boolean; created_at: string }
-interface Campaign { id: string; name: string; subject: string; preheader: string | null; heading: string; body: string; cta_label: string | null; cta_url: string | null; status: 'draft' | 'sending' | 'sent'; recipients: number; sent_count: number; failed_count: number; test_sent_at: string | null; started_at: string | null; sent_at: string | null; created_at: string }
-interface Post { id: string; post_date: string; channel: string; format: string; title: string; caption: string; hashtags: string; status: 'idea' | 'draft' | 'ready' | 'posted'; media_url: string | null; link_id: string | null; posted_url: string | null; notes: string | null }
+interface Campaign { id: string; name: string; subject: string; preheader: string | null; heading: string; body: string; cta_label: string | null; cta_url: string | null; status: 'draft' | 'sending' | 'sent'; recipients: number; sent_count: number; failed_count: number; test_sent_at: string | null; started_at: string | null; sent_at: string | null; created_at: string; created_by?: string | null; approval_requested_at?: string | null }
+interface Post { id: string; post_date: string; channel: string; format: string; title: string; caption: string; hashtags: string; status: 'idea' | 'draft' | 'ready' | 'posted'; media_url: string | null; link_id: string | null; posted_url: string | null; notes: string | null; media_path?: string | null; bot_drafted_at?: string | null; approved_at?: string | null; published_at?: string | null; publish_error?: string | null; pack_sent_at?: string | null }
 interface Visit { appointment_id: string; ends_at: string; service_name: string; customer_name: string; request: { status: string; sent_at: string | null; error: string | null } | null; blocker: string | null }
 interface ReviewSettings { enabled: boolean; google_review_url: string; cooldown_days: number }
 interface Data {
@@ -26,10 +26,11 @@ interface Data {
   subscribers: number;
   reviews: { settings: ReviewSettings | null; visits: Visit[] };
 }
-type Ctx = { d: Data; reload: () => Promise<void>; toast: (t: string, tone?: 'ok' | 'err') => void };
+type Ctx = { d: Data; reload: () => Promise<void>; toast: (t: string, tone?: 'ok' | 'err') => void; open: (tab: 'social' | 'email', id: string) => void };
 
 const TABS = [
   ['results', 'Results'],
+  ['bot', 'Campaign bot'],
   ['links', 'Links & codes'],
   ['email', 'News emails'],
   ['social', 'Social planner'],
@@ -76,6 +77,7 @@ export function MarketingSection() {
   const data = useApi<Data>('/api/admin/marketing');
   const [tab, setTabState] = useState<Tab>(() => (TABS.find(([k]) => k === getParam('tab'))?.[0] ?? 'results'));
   const { toast, toastNode } = useToast();
+  const [focus, setFocus] = useState<string | null>(null);
   const setTab = (t: Tab) => {
     setTabState(t);
     setParam('tab', t === 'results' ? null : t);
@@ -84,7 +86,15 @@ export function MarketingSection() {
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNote message={data.error} />;
   const d = data.data!;
-  const ctx: Ctx = { d, reload: data.reload, toast };
+  const ctx: Ctx = {
+    d,
+    reload: data.reload,
+    toast,
+    open: (t, id) => {
+      setFocus(id);
+      setTab(t);
+    },
+  };
 
   return (
     <div className="space-y-6">
@@ -113,9 +123,10 @@ export function MarketingSection() {
         ))}
       </div>
       {d.ready && tab === 'results' && <ResultsTab ctx={ctx} />}
+      {d.ready && tab === 'bot' && <BotTab ctx={ctx} />}
       {d.ready && tab === 'links' && <LinksTab ctx={ctx} />}
-      {d.ready && tab === 'email' && <EmailTab ctx={ctx} />}
-      {d.ready && tab === 'social' && <SocialTab ctx={ctx} />}
+      {d.ready && tab === 'email' && <EmailTab ctx={ctx} initialOpen={focus} />}
+      {d.ready && tab === 'social' && <SocialTab ctx={ctx} initialOpen={focus} />}
       {d.ready && tab === 'reviews' && <ReviewsTab ctx={ctx} />}
     </div>
   );
@@ -461,9 +472,9 @@ function CodeDrawer({ open, onClose, ctx }: { open: boolean; onClose: () => void
 // ------------------------------------------------------------------ email
 const STATUS_TONE = { draft: 'neutral', sending: 'amber', sent: 'green' } as const;
 
-function EmailTab({ ctx }: { ctx: Ctx }) {
+function EmailTab({ ctx, initialOpen }: { ctx: Ctx; initialOpen?: string | null }) {
   const { d } = ctx;
-  const [openId, setOpenId] = useState<string | 'new' | null>(null);
+  const [openId, setOpenId] = useState<string | 'new' | null>(() => (initialOpen && d.campaigns.some((c) => c.id === initialOpen) ? initialOpen : null));
   const open = openId && openId !== 'new' ? d.campaigns.find((c) => c.id === openId) ?? null : null;
   const cols: Column<Campaign>[] = [
     { key: 'name', header: 'Campaign', render: (c) => <span><span className="font-medium">{c.name}</span><span className="block text-xs text-muted">{c.subject}</span></span>, sortValue: (c) => c.name.toLowerCase() },
@@ -503,6 +514,7 @@ function CampaignDrawer({ campaign, onClose, ctx, onCreated }: { campaign: Campa
   });
   const [brief, setBrief] = useState('');
   const [preview, setPreview] = useState<{ html: string; recipients: number } | null>(null);
+  const checked = Boolean(preview || campaign?.test_sent_at);
   const [busy, setBusy] = useState<string | null>(null);
   const f = useForm();
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
@@ -557,6 +569,9 @@ function CampaignDrawer({ campaign, onClose, ctx, onCreated }: { campaign: Campa
   return (
     <Drawer open onClose={onClose} title={campaign ? campaign.name : 'New news email'} wide>
       <div className="space-y-5">
+        {campaign?.created_by === 'campaign bot' && campaign.status === 'draft' && (
+          <Notice>Drafted by the campaign bot from your services, prices and offer codes. Check every fact and price, edit anything you like, preview it, then send – nothing goes out until you do.</Notice>
+        )}
         {campaign && campaign.status !== 'draft' && (
           <Notice>
             {campaign.status === 'sending' ? `Sending: ${campaign.sent_count} of ${campaign.recipients} sent so far. The rest go out automatically each morning.` : `Sent to ${campaign.sent_count} people on ${fmtDate(campaign.sent_at)}.`}
@@ -611,8 +626,8 @@ function CampaignDrawer({ campaign, onClose, ctx, onCreated }: { campaign: Campa
           {editable && <Button variant="secondary" disabled={busy !== null || !ctx.d.email_configured} onClick={() => act('test')}>{busy === 'test' ? 'Sending…' : 'Send me a test'}</Button>}
           {editable && (
             <Button
-              disabled={busy !== null || !ctx.d.email_configured || ctx.d.subscribers === 0 || !campaign?.test_sent_at}
-              title={!campaign?.test_sent_at ? 'Send yourself a test first' : undefined}
+              disabled={busy !== null || !ctx.d.email_configured || ctx.d.subscribers === 0 || !campaign || !checked}
+              title={!checked ? 'Preview it or send yourself a test first' : undefined}
               onClick={() => {
                 const n = ctx.d.subscribers;
                 if (window.confirm(`Send “${v.subject}” to ${n} ${n === 1 ? 'person' : 'people'}? This can't be undone.`)) void act('send', { confirm_count: n });
@@ -622,7 +637,7 @@ function CampaignDrawer({ campaign, onClose, ctx, onCreated }: { campaign: Campa
             </Button>
           )}
         </div>
-        {editable && !campaign?.test_sent_at && <p className="text-right text-xs text-muted">Send yourself a test before sending to everyone.</p>}
+        {editable && !checked && <p className="text-right text-xs text-muted">Preview it (or send yourself a test) before sending to everyone. Save it first if it&apos;s new.</p>}
         {preview && (
           <Panel title={`Preview – as ${preview.recipients} subscriber${preview.recipients === 1 ? '' : 's'} will see it (with their own name)`} pad={false}>
             <iframe title="Email preview" srcDoc={preview.html} sandbox="" className="h-[640px] w-full rounded-b-xl bg-white" />
@@ -637,10 +652,11 @@ function CampaignDrawer({ campaign, onClose, ctx, onCreated }: { campaign: Campa
 const CHANNEL_LABEL: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google profile', tiktok: 'TikTok', other: 'Other' };
 const POST_TONE = { idea: 'neutral', draft: 'sky', ready: 'blue', posted: 'green' } as const;
 
-function SocialTab({ ctx }: { ctx: Ctx }) {
+function SocialTab({ ctx, initialOpen }: { ctx: Ctx; initialOpen?: string | null }) {
   const { d, toast, reload } = ctx;
-  const [month, setMonth] = useState(() => todayYmd().slice(0, 7));
-  const [openId, setOpenId] = useState<string | null>(null);
+  const focused = initialOpen ? d.posts.find((p) => p.id === initialOpen) : undefined;
+  const [month, setMonth] = useState(() => (focused?.post_date ?? todayYmd()).slice(0, 7));
+  const [openId, setOpenId] = useState<string | null>(focused?.id ?? null);
   const [newDate, setNewDate] = useState<string | null>(null);
   const [starterFrom, setStarterFrom] = useState(todayYmd());
   const [busy, setBusy] = useState(false);
@@ -775,10 +791,32 @@ function PostDrawer({ post, date, ctx, onClose }: { post: Post | null; date: str
   const link = ctx.d.links.find((l) => l.id === v.link_id);
   const fullText = [v.caption.trim(), link ? `${ctx.d.site_url.replace(/^https?:\/\//, '')}/go/${link.slug}` : '', v.hashtags.trim()].filter(Boolean).join('\n\n');
 
-  async function save(e?: FormEvent) {
+  const [mediaPath, setMediaPath] = useState(post?.media_path ?? null);
+  const [uploading, setUploading] = useState(false);
+  async function upload(file: File) {
+    if (!post) return;
+    setUploading(true);
+    try {
+      const r = await api<{ path: string; upload: { url: string; headers: Record<string, string> } }>(`/api/admin/marketing/posts/${post.id}/media`, { body: { content_type: file.type } });
+      const form = new FormData();
+      form.append('cacheControl', '3600');
+      form.append('', file);
+      const res = await fetch(r.upload.url, { method: 'PUT', headers: r.upload.headers, body: form, credentials: r.upload.url.startsWith('/') ? 'same-origin' : 'omit' });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      await api(`/api/admin/marketing/posts/${post.id}`, { method: 'PATCH', body: { media_path: r.path } });
+      setMediaPath(r.path);
+      ctx.toast('Uploaded');
+      await ctx.reload();
+    } catch (e) {
+      ctx.toast(errText(e), 'err');
+    } finally {
+      setUploading(false);
+    }
+  }
+  async function save(e?: FormEvent, overrides: Partial<typeof v> = {}) {
     e?.preventDefault();
     await f.run(async () => {
-      const body = { ...v, media_url: v.media_url || null, link_id: v.link_id || null, posted_url: v.posted_url || null, notes: v.notes || null };
+      const body = { ...v, ...overrides, media_url: v.media_url || null, link_id: v.link_id || null, posted_url: v.posted_url || null, notes: v.notes || null };
       if (post) await api(`/api/admin/marketing/posts/${post.id}`, { method: 'PATCH', body });
       else await api('/api/admin/marketing/posts', { body });
       ctx.toast('Saved');
@@ -830,6 +868,25 @@ function PostDrawer({ post, date, ctx, onClose }: { post: Post | null; date: str
           </Field>
           <Field label="Photo / video link (optional)" hint="Google Drive or Dropbox link to the file" error={f.errors.media_url}><input className="field" value={v.media_url} onChange={set('media_url')} maxLength={500} /></Field>
         </div>
+        {post ? (
+          <div className="rounded-md border border-line p-3 text-sm">
+            <p className="field-label">Photo or video for auto-posting and the posting pack</p>
+            {mediaPath ? (
+              <p className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <Badge tone="green">Uploaded</Badge>
+                <span className="font-mono">{mediaPath.split('/').pop()}</span>
+                <Button size="sm" variant="ghost" onClick={async () => { try { window.open((await api<{ url: string }>(`/api/admin/marketing/posts/${post.id}/media`)).url, '_blank', 'noopener'); } catch (e) { ctx.toast(errText(e), 'err'); } }}>View</Button>
+              </p>
+            ) : null}
+            <input type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" disabled={uploading} onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} className="text-xs" />
+            <p className="mt-1 text-xs text-muted">{uploading ? 'Uploading…' : 'JPG or PNG photo, or MP4/MOV video (reels: vertical, under 90 seconds). Stored privately.'}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted">Save the post to upload a photo or video for it.</p>
+        )}
+        {post?.publish_error && <Notice tone="warn">Auto-posting failed: {post.publish_error}</Notice>}
+        {post?.published_at && <Notice>Published by the campaign bot on {fmtDate(post.published_at)}.</Notice>}
+        {post?.pack_sent_at && !post.published_at && <Notice>Sent to you in the posting pack on {fmtDate(post.pack_sent_at)}.</Notice>}
         {v.status === 'posted' && <Field label="Link to the live post (optional)" error={f.errors.posted_url}><input className="field" value={v.posted_url} onChange={set('posted_url')} maxLength={500} /></Field>}
         <p className="text-xs text-muted">Only show clients, and never children, without their (or their parent or guardian&apos;s) written permission.</p>
         <div className="flex flex-wrap justify-end gap-2">
@@ -851,6 +908,11 @@ function PostDrawer({ post, date, ctx, onClose }: { post: Post | null; date: str
             </Button>
           )}
           {fullText && <CopyButton text={fullText} label="Copy caption + link + tags" toast={ctx.toast} />}
+          {(v.status === 'idea' || v.status === 'draft') && v.caption.trim() && (
+            <Button variant="secondary" disabled={f.busy} onClick={() => void save(undefined, { status: 'ready' })} title="Marks it Ready – the campaign bot will post it or send you the pack on the day">
+              Approve
+            </Button>
+          )}
           <Button type="submit" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>
@@ -958,5 +1020,252 @@ function ReviewsTab({ ctx }: { ctx: Ctx }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ campaign bot
+interface BotSettingsT { enabled: boolean; draft_days_ahead: number; news_every_days: number; auto_publish_instagram: boolean; auto_publish_facebook: boolean; monday_report: boolean; alerts: boolean; report_email: string }
+interface BotData {
+  ready: boolean;
+  settings: BotSettingsT;
+  status: { email: boolean; ai: boolean; meta: { facebook: boolean; instagram: boolean }; recipients: string[] };
+  this_week: string;
+  waiting: { posts: Post[]; campaigns: Campaign[] };
+  approved: Post[];
+  events: { id: string; kind: string; summary: string; created_at: string }[];
+  spend: { week_start: string; channel: 'google_ads' | 'meta_ads'; amount_cents: number }[];
+}
+const EVENT_TONE: Record<string, 'neutral' | 'blue' | 'green' | 'amber' | 'red' | 'sky'> = { run: 'neutral', draft: 'sky', approval_request: 'blue', pack: 'blue', publish: 'green', report: 'green', alert: 'amber', error: 'red' };
+const addDaysYmd = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+function BotTab({ ctx }: { ctx: Ctx }) {
+  const b = useApi<BotData>('/api/admin/marketing/bot');
+  const [busy, setBusy] = useState<string | null>(null);
+  if (b.loading && !b.data) return <Loading />;
+  if (b.error) return <ErrorNote message={b.error} />;
+  const d = b.data!;
+  const reloadAll = async () => {
+    await Promise.all([b.reload(), ctx.reload()]);
+  };
+  async function doAction(action: 'run' | 'report') {
+    setBusy(action);
+    try {
+      const r = await api<Record<string, number | boolean>>('/api/admin/marketing/bot', { body: { action } });
+      ctx.toast(action === 'report' ? 'Report emailed to you' : `Done: ${r.drafted_posts} captions${r.drafted_email ? ', 1 news email' : ''} drafted, ${r.published} published, ${r.packed} in today's pack, ${r.alerts} alerts`);
+      await reloadAll();
+    } catch (e) {
+      ctx.toast(errText(e), 'err');
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function approve(p: Post) {
+    setBusy(p.id);
+    try {
+      await api(`/api/admin/marketing/posts/${p.id}`, { method: 'PATCH', body: { status: 'ready' } });
+      ctx.toast('Approved');
+      await reloadAll();
+    } catch (e) {
+      ctx.toast(errText(e), 'err');
+    } finally {
+      setBusy(null);
+    }
+  }
+  const how = (p: Post) => {
+    const s = d.settings;
+    const media = /\.(jpe?g|png|mp4|mov|m4v)$/i.test(p.media_path ?? '');
+    if (p.channel === 'instagram' && s.auto_publish_instagram && d.status.meta.instagram && media && p.format !== 'carousel' && p.format !== 'story') return 'Auto-posts to Instagram';
+    if (p.channel === 'facebook' && s.auto_publish_facebook && d.status.meta.facebook) return 'Auto-posts to Facebook';
+    return 'Emailed to you to post';
+  };
+  const waitingCount = d.waiting.posts.length + d.waiting.campaigns.length;
+
+  return (
+    <div className="space-y-6">
+      {!d.ready && <Notice tone="warn">The campaign bot&apos;s tables aren&apos;t in the database yet. Run <code>supabase/migrations/20261215000020_campaign_bot.sql</code> in the Supabase SQL Editor, then reload.</Notice>}
+      <Panel
+        title={<span className="flex items-center gap-2">Campaign bot <Badge tone={d.settings.enabled ? 'green' : 'neutral'}>{d.settings.enabled ? 'On – runs every morning' : 'Off'}</Badge></span>}
+        actions={
+          <span className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" disabled={busy !== null || !d.ready} onClick={() => doAction('report')}>{busy === 'report' ? 'Sending…' : 'Email me the weekly report'}</Button>
+            <Button size="sm" disabled={busy !== null || !d.ready} onClick={() => doAction('run')}>{busy === 'run' ? 'Running…' : 'Run now'}</Button>
+          </span>
+        }
+      >
+        <p className="text-sm text-muted">
+          Every morning at about 9:30 the bot writes captions for posts planned in the next {d.settings.draft_days_ahead} days, drafts a news email every {d.settings.news_every_days || '–'} days, and on each post&apos;s day either posts it (where you&apos;ve switched that on) or emails you a copy-ready pack. On Mondays it emails your weekly report, and it tells you when something needs a look. <strong className="text-charcoal">Nothing reaches clients until you approve it.</strong>
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          <Badge tone={d.status.email ? 'green' : 'red'}>Email {d.status.email ? 'connected' : 'not set up'}</Badge>
+          <Badge tone={d.status.ai ? 'green' : 'amber'}>AI writing {d.status.ai ? 'on' : 'not set up'}</Badge>
+          <Badge tone={d.status.meta.instagram ? 'green' : 'neutral'}>Instagram auto-posting {d.status.meta.instagram ? 'connected' : 'not connected'}</Badge>
+          <Badge tone={d.status.meta.facebook ? 'green' : 'neutral'}>Facebook auto-posting {d.status.meta.facebook ? 'connected' : 'not connected'}</Badge>
+          <Badge>Writes to {d.status.recipients.join(', ') || 'nobody – add an email below'}</Badge>
+        </div>
+      </Panel>
+
+      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+        <Panel title={`Waiting for your OK (${waitingCount})`} pad={false}>
+          {waitingCount === 0 ? (
+            <p className="p-5 text-sm text-muted">Nothing waiting. Plan posts in the Social planner and the bot will write their captions.</p>
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {d.waiting.campaigns.map((c) => (
+                <li key={c.id} className="flex items-start justify-between gap-3 px-5 py-3">
+                  <span className="min-w-0">
+                    <span className="text-xs text-muted">News email{c.created_by === 'campaign bot' ? ' · drafted by the bot' : ''}</span>
+                    <span className="block font-medium">{c.subject}</span>
+                  </span>
+                  <Button size="sm" onClick={() => ctx.open('email', c.id)}>Review &amp; send</Button>
+                </li>
+              ))}
+              {d.waiting.posts.map((p) => (
+                <li key={p.id} className="px-5 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="text-xs text-muted">{fmtDate(`${p.post_date}T12:00:00+11:00`, false)} · {CHANNEL_LABEL[p.channel]} {p.format}{p.bot_drafted_at ? ' · caption by the bot' : ''}</span>
+                      <span className="block font-medium">{p.title}</span>
+                    </span>
+                    <span className="flex shrink-0 gap-1.5">
+                      <Button size="sm" variant="secondary" onClick={() => ctx.open('social', p.id)}>Edit</Button>
+                      <Button size="sm" disabled={busy !== null || !p.caption.trim()} onClick={() => approve(p)}>{busy === p.id ? '…' : 'Approve'}</Button>
+                    </span>
+                  </div>
+                  {p.caption && <p className="mt-2 line-clamp-3 whitespace-pre-line rounded bg-mist px-3 py-2 text-xs">{p.caption}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Approved and scheduled" pad={false}>
+          {d.approved.length ? (
+            <ul className="divide-y divide-line text-sm">
+              {d.approved.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="w-full px-5 py-2.5 text-left hover:bg-mist" onClick={() => ctx.open('social', p.id)}>
+                    <span className="text-xs text-muted">{fmtDate(`${p.post_date}T12:00:00+11:00`, false)} · {CHANNEL_LABEL[p.channel]}</span>
+                    <span className="block font-medium">{p.title}</span>
+                    <span className="text-xs text-muted">{how(p)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="p-5 text-sm text-muted">No approved posts coming up.</p>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <AdSpendPanel d={d} ctx={ctx} reload={b.reload} />
+        <BotSettingsPanel d={d} ctx={ctx} reload={b.reload} />
+      </div>
+
+      <Panel title="What the bot has done" pad={false}>
+        {d.events.length ? (
+          <ul className="divide-y divide-line text-sm">
+            {d.events.map((e) => (
+              <li key={e.id} className="flex items-start gap-3 px-5 py-2.5">
+                <span className="w-28 shrink-0 text-xs text-muted">{fmtDate(e.created_at)}</span>
+                <Badge tone={EVENT_TONE[e.kind] ?? 'neutral'}>{e.kind.replace('_', ' ')}</Badge>
+                <span className="min-w-0">{e.summary}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="p-5 text-sm text-muted">Nothing yet. Switch the bot on, or press Run now.</p>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function AdSpendPanel({ d, ctx, reload }: { d: BotData; ctx: Ctx; reload: () => Promise<void> }) {
+  const lastWeek = addDaysYmd(d.this_week, -7);
+  const [week, setWeek] = useState(lastWeek);
+  const current = (ch: 'google_ads' | 'meta_ads') => d.spend.find((s) => s.week_start === week && s.channel === ch)?.amount_cents;
+  const [g, setG] = useState('');
+  const [m, setM] = useState('');
+  const [busy, setBusy] = useState(false);
+  const weeks = [0, 1, 2, 3].map((i) => addDaysYmd(d.this_week, -7 * i));
+  const toCents = (v: string) => (v.trim() === '' ? null : Math.round(Number(v) * 100));
+  return (
+    <Panel title="Ad spend">
+      <p className="mb-3 text-xs text-muted">Each Monday, type in what Google Ads and Meta Ads Manager say you spent the week before. The weekly report then shows cost per booking for each.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Week starting">
+          <select className="field" value={week} onChange={(e) => { setWeek(e.target.value); setG(''); setM(''); }}>
+            {weeks.map((w) => <option key={w} value={w}>{w}{w === d.this_week ? ' (this week)' : w === lastWeek ? ' (last week)' : ''}</option>)}
+          </select>
+        </Field>
+        <Field label="Google Ads ($)" hint={current('google_ads') != null ? `Saved: ${money(current('google_ads')!)}` : undefined}>
+          <input type="number" min={0} step="0.01" className="field" value={g} onChange={(e) => setG(e.target.value)} placeholder={current('google_ads') != null ? String(current('google_ads')! / 100) : '0'} />
+        </Field>
+        <Field label="Meta ads ($)" hint={current('meta_ads') != null ? `Saved: ${money(current('meta_ads')!)}` : undefined}>
+          <input type="number" min={0} step="0.01" className="field" value={m} onChange={(e) => setM(e.target.value)} placeholder={current('meta_ads') != null ? String(current('meta_ads')! / 100) : '0'} />
+        </Field>
+      </div>
+      <div className="mt-3 flex justify-end">
+        <Button
+          disabled={busy || (g.trim() === '' && m.trim() === '')}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api('/api/admin/marketing/spend', { method: 'PUT', body: { week_start: week, google_ads_cents: toCents(g), meta_ads_cents: toCents(m) } });
+              setG('');
+              setM('');
+              ctx.toast('Saved');
+              await reload();
+            } catch (e) {
+              ctx.toast(errText(e), 'err');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Save spend
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
+function BotSettingsPanel({ d, ctx, reload }: { d: BotData; ctx: Ctx; reload: () => Promise<void> }) {
+  const [v, setV] = useState(d.settings);
+  const f = useForm();
+  const check = (k: keyof BotSettingsT, label: ReactNode, disabled = false) => (
+    <label className={cx('flex items-start gap-2 text-sm', disabled && 'opacity-50')}>
+      <input type="checkbox" className="mt-0.5 accent-royal" checked={Boolean(v[k])} disabled={disabled} onChange={(e) => setV({ ...v, [k]: e.target.checked })} />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <Panel title="Bot settings">
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          await f.run(async () => {
+            await api('/api/admin/marketing/bot', { method: 'PUT', body: v });
+            ctx.toast('Saved');
+            await reload();
+          }, ctx.toast);
+        }}
+      >
+        {check('enabled', <strong>Run the campaign bot every morning</strong>)}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Write captions this many days ahead"><input type="number" min={2} max={21} className="field" value={v.draft_days_ahead} onChange={(e) => setV({ ...v, draft_days_ahead: Number(e.target.value) || 7 })} /></Field>
+          <Field label="Draft a news email every (days, 0 = never)"><input type="number" min={0} max={90} className="field" value={v.news_every_days} onChange={(e) => setV({ ...v, news_every_days: Number(e.target.value) })} /></Field>
+        </div>
+        {check('auto_publish_instagram', <>Post approved Instagram posts automatically (needs a photo/video uploaded){!d.status.meta.instagram && <span className="block text-xs text-muted">Connect Instagram first – see the setup steps.</span>}</>, !d.status.meta.instagram)}
+        {check('auto_publish_facebook', <>Post approved Facebook posts automatically{!d.status.meta.facebook && <span className="block text-xs text-muted">Connect your Facebook Page first.</span>}</>, !d.status.meta.facebook)}
+        {check('monday_report', 'Email me a report every Monday')}
+        {check('alerts', 'Email me when something needs a look (offer codes running out, failed sends, a quiet week)')}
+        <Field label="Send the bot's emails to" hint="Leave empty to use the dashboard notification address" error={f.errors.report_email}>
+          <input type="email" className="field" value={v.report_email} onChange={(e) => setV({ ...v, report_email: e.target.value })} placeholder={d.status.recipients.join(', ')} />
+        </Field>
+        <div className="flex justify-end"><Button type="submit" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save settings'}</Button></div>
+      </form>
+    </Panel>
   );
 }

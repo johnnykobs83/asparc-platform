@@ -174,6 +174,8 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   email_sends: { customer_id: null, status: 'queued', provider_id: null, error: null, sent_at: null },
   review_requests: { appointment_id: null, error: null, sent_at: null, created_by: null },
   social_posts: { caption: '', hashtags: '', status: 'idea', media_url: null, link_id: null, posted_url: null, notes: null, created_by: null },
+  ad_spend: { entered_by: null },
+  bot_events: { dedupe_key: null, detail: {} },
   members: {
     club: null, team: null, is_guardian: false, athlete_name: null, access_hub: true, access_warmup: true, access_downloads: true, access_biomech: true, active: true,
     password_hash: null, password_set_at: null, invite_nonce: null, invite_expires_at: null, invited_at: null, invited_by: null, last_login_at: null, login_count: 0, notes: null,
@@ -210,4 +212,5 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'promo_codes',
   'email_campaigns',
   'social_posts',
+  'ad_spend',
 ]);

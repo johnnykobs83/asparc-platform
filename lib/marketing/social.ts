@@ -14,7 +14,12 @@ export const PostInput = z.object({
   link_id: z.string().uuid().nullable().optional(),
   posted_url: z.string().trim().max(500).refine((v) => !v || /^https:\/\/\S+$/.test(v), 'Use an https:// link').nullable().optional().transform((v) => v || null),
   notes: z.string().trim().max(2000).nullable().optional().transform((v) => v || null),
+  /** Set after an upload through /api/admin/marketing/posts/[id]/media. */
+  media_path: z.string().regex(/^marketing\/posts\/[0-9a-f-]{36}\/[a-z0-9._-]{1,80}$/).nullable().optional(),
 });
+
+/** Photo/video for auto-posting: what Instagram accepts. */
+export const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 
 /**
  * Starter ideas for the six-week Bundoora launch: two or three posts a week, as ideas for
