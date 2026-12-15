@@ -19,3 +19,19 @@ Guidelines: 2400px wide landscape (founder 1200×1500), JPG ~300–500 KB, real 
 preferred. Use only photos you own or have licensed, and hold signed consent for anyone identifiable –
 parent/guardian consent for anyone under 18. Don't show equipment or settings that imply services
 ASPARC doesn't offer.
+
+## Current photos (15 Dec 2026)
+
+Stand-in stock photos from Unsplash (free for commercial use under the Unsplash License; no
+attribution required). Club crests, sponsor names and other brands were blurred so no other
+business appears on the ASPARC site. Replace with real ASPARC photos as soon as you have them.
+
+| File | Unsplash photo |
+|---|---|
+| `hero.jpg` | blake-emge-0Lt8YmvrhwA (sky extended on the left so the player sits on the right) |
+| `sports-performance.jpg` | john-arano-h4i9G-de7Po |
+| `rehabilitation.jpg` | ruben-leija-Qlrcw3yOKec |
+| `recovery.jpg` | marc-zeman-uLWW09LLG04 |
+| `performance-testing.jpg` | meghan-holmes-wy_L8W0zcpI |
+| `academy.jpg` | debra-brewster-AvGIpReokFM (children – swap for real Academy photos with parent consent) |
+| `about.jpg` | omar-ramadan-htGM-eEzsdk |

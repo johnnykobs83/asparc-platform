@@ -11,7 +11,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
  * otherwise falls back to the branded duotone treatment underneath – so the
  * site always looks finished, and real photography drops straight in.
  */
-export function ImageSlot({ src, className = '', overlay = 'dark', label, zoom = false, children }: { src: string; className?: string; overlay?: 'dark' | 'royal' | 'portrait' | 'none'; label?: string; zoom?: boolean; children?: ReactNode }) {
+export function ImageSlot({ src, className = '', overlay = 'dark', label, zoom = false, position = 'center', children }: { src: string; className?: string; overlay?: 'dark' | 'royal' | 'portrait' | 'none'; label?: string; zoom?: boolean; position?: string; children?: ReactNode }) {
   const overlays = {
     dark: 'linear-gradient(100deg, rgba(16,24,32,0.92) 0%, rgba(16,24,32,0.72) 45%, rgba(16,24,32,0.25) 100%)',
     royal: 'linear-gradient(160deg, rgba(20,81,156,0.25) 0%, rgba(16,24,32,0.55) 100%)',
@@ -28,7 +28,7 @@ export function ImageSlot({ src, className = '', overlay = 'dark', label, zoom =
       className={cx('relative isolate overflow-hidden bg-charcoal', className)}
       style={{ backgroundImage: 'radial-gradient(120% 90% at 85% 15%, rgba(107,159,197,0.55) 0%, rgba(20,81,156,0.55) 35%, rgba(16,24,32,1) 75%)' }}
     >
-      <div className={cx('absolute inset-0 -z-10 bg-cover bg-center', zoom && 'kenburns')} style={{ backgroundImage: `url(${src})` }} aria-hidden="true" />
+      <div className={cx('absolute inset-0 -z-10 bg-cover', zoom && 'kenburns')} style={{ backgroundImage: `url(${src})`, backgroundPosition: position }} aria-hidden="true" />
       <div className="absolute inset-0 -z-10" style={{ backgroundImage: overlays[overlay] }} aria-hidden="true" />
       {overlay !== 'portrait' && <div className="speed-lines pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />}
       {children}

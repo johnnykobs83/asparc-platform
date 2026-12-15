@@ -22,7 +22,7 @@ export function HomeView({ site }: { site: PublicSiteData }) {
   return (
     <>
       {/* HERO */}
-      <ImageSlot src={IMAGES.hero} className="text-white" label="Athlete training at ASPARC" zoom>
+      <ImageSlot src={IMAGES.hero} className="text-white" label="Footballer celebrating in mid-air" zoom position="78% center">
         <div className="container-x hero-rise relative flex min-h-[calc(100svh-84px)] flex-col justify-center py-20">
           <p className="eyebrow mb-6 flex items-center gap-3">
             <span className="h-px w-10 bg-sky" aria-hidden="true" /> Melbourne · Sports Performance &amp; Rehabilitation
