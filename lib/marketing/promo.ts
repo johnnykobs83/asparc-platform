@@ -27,6 +27,7 @@ export const PromoInput = z
     ends_on: ymd,
     max_uses: z.number().int().positive().max(100000).nullable().optional(),
     first_visit_only: z.boolean().default(false),
+    show_on_site: z.boolean().default(false),
     campaign: z.string().trim().max(80).nullable().optional().transform((v) => v || null),
     active: z.boolean().optional(),
   })

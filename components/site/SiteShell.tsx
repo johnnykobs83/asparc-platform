@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { PublicSiteData } from '@/lib/kb/service';
 import { ChatWidget } from '../chat/ChatWidget';
 import { AttributionCapture } from './AttributionCapture';
+import { RevealOnScroll } from './Motion';
+import { StickyBookBar } from './StickyBookBar';
 import { Footer } from './Footer';
 import { Header } from './Header';
 import { ACADEMY } from '@/lib/academy/config';
@@ -16,11 +18,11 @@ export function SiteShell({ site, children }: { site: PublicSiteData; children: 
     ...(ACADEMY.announce
       ? [
           academy && priceText(academy)
-            ? dealFor(academy, { key: 'academy', href: '/performance-academy#enrol', tag: 'Now enrolling', title: 'Football Performance Academy', detail: `Ages 8–16 · ${ACADEMY.term}`, cta: 'Enrol now' })
+            ? dealFor(academy, { spots: site.spots?.[academy.slug], key: 'academy', href: '/performance-academy#enrol', tag: 'Now enrolling', title: 'Football Performance Academy', detail: `Ages 8–16 · ${ACADEMY.term}`, cta: 'Enrol now' })
             : { key: 'academy', href: '/performance-academy#enrol', tag: 'Now enrolling', title: 'Football Performance Academy', detail: `Ages 8–16 · ${ACADEMY.term}`, cta: 'Enrol now' },
         ]
       : []),
-    ...(featured ? [dealFor(featured, { key: 'special', href: '/sports-performance#special', cta: 'Claim your spot' })] : []),
+    ...(featured ? [dealFor(featured, { spots: site.spots?.[featured.slug], key: 'special', href: '/sports-performance#special', cta: 'Claim your spot' })] : []),
   ];
   return (
     <>
@@ -33,6 +35,8 @@ export function SiteShell({ site, children }: { site: PublicSiteData; children: 
       <Footer site={site} />
       <ChatWidget services={services} />
       <AttributionCapture />
+      <RevealOnScroll />
+      <StickyBookBar onlineBooking={Boolean(site.onlineBooking)} offer={site.offer ?? null} />
     </>
   );
 }

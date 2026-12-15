@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Deal } from './AnnouncementBar';
 import type { Service } from '@/lib/db/types';
+import type { Spots } from '@/lib/site/live';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -10,24 +11,26 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
  * otherwise falls back to the branded duotone treatment underneath – so the
  * site always looks finished, and real photography drops straight in.
  */
-export function ImageSlot({ src, className = '', overlay = 'dark', label, children }: { src: string; className?: string; overlay?: 'dark' | 'royal' | 'portrait' | 'none'; label?: string; children?: ReactNode }) {
+export function ImageSlot({ src, className = '', overlay = 'dark', label, zoom = false, children }: { src: string; className?: string; overlay?: 'dark' | 'royal' | 'portrait' | 'none'; label?: string; zoom?: boolean; children?: ReactNode }) {
   const overlays = {
-    dark: 'linear-gradient(100deg, rgba(16,24,32,0.94) 0%, rgba(16,24,32,0.78) 45%, rgba(16,24,32,0.35) 100%)',
+    dark: 'linear-gradient(100deg, rgba(16,24,32,0.92) 0%, rgba(16,24,32,0.72) 45%, rgba(16,24,32,0.25) 100%)',
     royal: 'linear-gradient(160deg, rgba(20,81,156,0.25) 0%, rgba(16,24,32,0.55) 100%)',
     // A person's photo: clear face, darker at the foot so a name over it reads.
     portrait: 'linear-gradient(180deg, rgba(16,24,32,0) 50%, rgba(16,24,32,0.35) 72%, rgba(16,24,32,0.88) 100%)',
     none: 'linear-gradient(transparent, transparent)',
   };
+  // Layers (behind the content, in their own stacking context): branded fallback → photo
+  // (slowly drifting when zoom is on) → readability overlay → speed lines.
   return (
     <div
       role={label ? 'img' : undefined}
       aria-label={label}
-      className={cx('relative overflow-hidden bg-charcoal bg-cover bg-center', className)}
-      style={{
-        backgroundImage: `${overlays[overlay]}, url(${src}), radial-gradient(120% 90% at 85% 15%, rgba(107,159,197,0.55) 0%, rgba(20,81,156,0.55) 35%, rgba(16,24,32,1) 75%)`,
-      }}
+      className={cx('relative isolate overflow-hidden bg-charcoal', className)}
+      style={{ backgroundImage: 'radial-gradient(120% 90% at 85% 15%, rgba(107,159,197,0.55) 0%, rgba(20,81,156,0.55) 35%, rgba(16,24,32,1) 75%)' }}
     >
-      {overlay !== 'portrait' && <div className="speed-lines pointer-events-none absolute inset-0" aria-hidden="true" />}
+      <div className={cx('absolute inset-0 -z-10 bg-cover bg-center', zoom && 'kenburns')} style={{ backgroundImage: `url(${src})` }} aria-hidden="true" />
+      <div className="absolute inset-0 -z-10" style={{ backgroundImage: overlays[overlay] }} aria-hidden="true" />
+      {overlay !== 'portrait' && <div className="speed-lines pointer-events-none absolute inset-0 -z-10" aria-hidden="true" />}
       {children}
     </div>
   );
@@ -37,7 +40,9 @@ export function Section({ children, className = '', tone = 'white', id }: { chil
   const tones = { white: 'bg-white', mist: 'bg-mist', dark: 'bg-charcoal text-white', royal: 'bg-royal text-white' };
   return (
     <section id={id} className={cx('relative py-20 sm:py-24', tones[tone], className)}>
-      <div className="container-x relative">{children}</div>
+      <div className="container-x relative" data-reveal>
+        {children}
+      </div>
     </section>
   );
 }
@@ -54,8 +59,8 @@ export function SectionHeading({ eyebrow, title, intro, align = 'left', dark = f
 
 export function PageHero({ eyebrow, title, intro, image, children }: { eyebrow: string; title: ReactNode; intro: ReactNode; image: string; children?: ReactNode }) {
   return (
-    <ImageSlot src={image} className="text-white">
-      <div className="container-x relative py-20 sm:py-28">
+    <ImageSlot src={image} className="text-white" zoom>
+      <div className="container-x hero-rise relative py-20 sm:py-28">
         <p className="eyebrow mb-4">{eyebrow}</p>
         <h1 className="max-w-4xl text-balance text-5xl uppercase leading-[0.9] sm:text-7xl">{title}</h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/75">{intro}</p>
@@ -229,8 +234,27 @@ export function PayOrBook({ s, className }: { s: Service; className: string }) {
   );
 }
 
+/** "7 of 10 spots left" – counted from real paid bookings / enrolments (lib/site/live.ts). */
+export function SpotsMeter({ spots, dark = false }: { spots: Spots; dark?: boolean }) {
+  const pct = Math.round((spots.claimed / spots.limit) * 100);
+  return (
+    <div className="mt-5">
+      <p className={cx('flex items-center gap-2 text-sm font-semibold', dark ? 'text-white' : 'text-charcoal')}>
+        <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-[#4ade80] opacity-75 motion-safe:animate-ping" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#4ade80]" />
+        </span>
+        {spots.left > 0 ? `${spots.left} of ${spots.limit} introductory spots left` : `All ${spots.limit} introductory spots have been claimed`}
+      </p>
+      <div className={cx('mt-2 h-2 overflow-hidden rounded-full', dark ? 'bg-white/15' : 'bg-mist')} role="progressbar" aria-valuemin={0} aria-valuemax={spots.limit} aria-valuenow={spots.claimed} aria-label="Introductory spots claimed">
+        <div className="h-full rounded-full bg-gradient-to-r from-sky to-royal transition-all duration-700" style={{ width: `${Math.max(4, pct)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /** Large promotional block for a featured service. */
-export function FeaturedOffer({ s, id, headingLevel = 'h2', showMore = true }: { s: Service; id?: string; headingLevel?: 'h2' | 'h3'; showMore?: boolean }) {
+export function FeaturedOffer({ s, id, headingLevel = 'h2', showMore = true, spots }: { s: Service; id?: string; headingLevel?: 'h2' | 'h3'; showMore?: boolean; spots?: Spots }) {
   const H = headingLevel;
   return (
     <section id={id} className="relative scroll-mt-28 overflow-hidden bg-charcoal text-white" aria-label={`${s.offer_label || 'Special'}: ${s.name}`}>
@@ -244,8 +268,9 @@ export function FeaturedOffer({ s, id, headingLevel = 'h2', showMore = true }: {
         </div>
         <div className="rounded-2xl border border-white/10 bg-white p-7 text-charcoal shadow-2xl sm:p-9 lg:col-span-5">
           <OfferPrice s={s} />
+          {spots && <SpotsMeter spots={spots} />}
           <div className="mt-7 flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
-            <Link href={enquireHref(s)} className="btn-primary flex-1">Claim your spot</Link>
+            <Link href={enquireHref(s)} className="btn-primary pulse-ring flex-1">Claim your spot</Link>
             <PayLink s={s} className="btn-outline-dark flex-1">Pay now</PayLink>
             {showMore && <Link href="/sports-performance#special" className="btn-outline-dark flex-1">Find out more</Link>}
           </div>
@@ -263,7 +288,7 @@ const firstN = (terms: string | null | undefined) => {
 };
 
 /** A service on offer, as a deal for the bar above the header – only real prices and terms. */
-export function dealFor(s: Service, d: { key: string; href: string; tag?: string; title?: string; detail?: string; cta: string }): Deal {
+export function dealFor(s: Service, d: { key: string; href: string; tag?: string; title?: string; detail?: string; cta: string; spots?: Spots }): Deal {
   const special = isOnSpecial(s);
   return {
     key: d.key,
@@ -274,7 +299,7 @@ export function dealFor(s: Service, d: { key: string; href: string; tag?: string
     price: priceText(s) ?? undefined,
     was: special ? dollars(s.standard_price_cents!) : undefined,
     save: special ? `Save ${dollars(s.standard_price_cents! - s.price_cents!)}` : undefined,
-    note: firstN(s.offer_terms),
+    note: d.spots ? (d.spots.left > 0 ? `${d.spots.left} of ${d.spots.limit} spots left` : 'All spots claimed') : firstN(s.offer_terms),
     cta: d.cta,
   };
 }

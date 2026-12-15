@@ -130,7 +130,7 @@ export function ChatWidget({ services = [], defaultOpen = false }: { services?: 
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="asparc-chat"
-        className={`fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-royal py-3 pl-3 pr-5 text-white shadow-[0_14px_40px_-10px_rgba(20,81,156,0.8)] transition hover:bg-royal-600 ${open ? 'max-sm:hidden' : ''}`}
+        className={`fixed bottom-5 right-5 z-50 max-md:bottom-[88px] flex items-center gap-3 rounded-full bg-royal py-3 pl-3 pr-5 text-white shadow-[0_14px_40px_-10px_rgba(20,81,156,0.8)] transition hover:bg-royal-600 ${open ? 'max-sm:hidden' : ''}`}
       >
         <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

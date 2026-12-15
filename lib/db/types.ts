@@ -777,6 +777,8 @@ export interface PromoCode {
   first_visit_only: boolean;
   campaign: string | null;
   active: boolean;
+  /** Shown in the website's booking bar (migration 000021). */
+  show_on_site?: boolean;
   created_by: string | null;
   created_at: Iso;
   updated_at: Iso;

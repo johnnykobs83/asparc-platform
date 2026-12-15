@@ -20,7 +20,11 @@ export const viewport: Viewport = { themeColor: BRAND.colors.charcoal, width: 'd
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-AU" className={`${display.variable} ${sans.variable}`}>
+    <html lang="en-AU" className={`${display.variable} ${sans.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Marks that JavaScript runs, so scroll-in animations may hide content until it appears. */}
+        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+      </head>
       <body>{children}</body>
     </html>
   );

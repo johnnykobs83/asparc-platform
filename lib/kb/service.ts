@@ -54,6 +54,10 @@ export interface PublicSiteData {
   location: { text: string; address: string };
   /** True when at least one service can be booked online (set by the cached loader). */
   onlineBooking?: boolean;
+  /** Live, real numbers (set by the cached loader) – see lib/site/live.ts. */
+  spots?: Record<string, import('../site/live').Spots>;
+  offer?: import('../site/live').SiteOffer | null;
+  reviews?: import('../integrations/google-reviews').GoogleReviews | null;
 }
 
 /**

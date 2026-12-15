@@ -4,6 +4,7 @@ import { BRAND, IMAGES } from '@/lib/brand';
 import { DIVISIONS } from '@/lib/site/divisions';
 import type { PublicSiteData } from '@/lib/kb/service';
 import { Check, CtaBand, DraftBadge, FeaturedOffer, ImageSlot, Section, SectionHeading, featuredServices, priceText } from '../ui';
+import { BookStrip, ReviewsBlock, StatsBand } from '../LiveBlocks';
 import { DivisionGrid } from './DivisionPages';
 
 const PILLARS = [
@@ -21,8 +22,8 @@ export function HomeView({ site }: { site: PublicSiteData }) {
   return (
     <>
       {/* HERO */}
-      <ImageSlot src={IMAGES.hero} className="text-white" label="Athlete training at ASPARC">
-        <div className="container-x relative flex min-h-[calc(100svh-84px)] flex-col justify-center py-20">
+      <ImageSlot src={IMAGES.hero} className="text-white" label="Athlete training at ASPARC" zoom>
+        <div className="container-x hero-rise relative flex min-h-[calc(100svh-84px)] flex-col justify-center py-20">
           <p className="eyebrow mb-6 flex items-center gap-3">
             <span className="h-px w-10 bg-sky" aria-hidden="true" /> Melbourne · Sports Performance &amp; Rehabilitation
           </p>
@@ -35,7 +36,11 @@ export function HomeView({ site }: { site: PublicSiteData }) {
           </h1>
           <p className="mt-8 max-w-xl text-xl leading-relaxed text-white/80">{BRAND.supporting}</p>
           <div className="mt-10 flex flex-wrap gap-3">
-            <Link href="/contact" className="btn-primary">Enquire now</Link>
+            {site.onlineBooking ? (
+              <Link href={`/book${site.offer ? `?code=${encodeURIComponent(site.offer.code)}` : ''}`} className="btn-primary pulse-ring">Book a session</Link>
+            ) : (
+              <Link href="/contact" className="btn-primary pulse-ring">Enquire now</Link>
+            )}
             <Link href="/performance-academy" className="btn-outline">Football Academy – now enrolling</Link>
           </div>
         </div>
@@ -53,9 +58,11 @@ export function HomeView({ site }: { site: PublicSiteData }) {
         </div>
       </ImageSlot>
 
+      <StatsBand />
+
       {/* FEATURED SPECIALS */}
       {featured.map((s) => (
-        <FeaturedOffer key={s.id} s={s} />
+        <FeaturedOffer key={s.id} s={s} spots={site.spots?.[s.slug]} />
       ))}
 
       {/* WHAT IS ASPARC */}
@@ -85,6 +92,8 @@ export function HomeView({ site }: { site: PublicSiteData }) {
         <SectionHeading eyebrow="What we do" title={<>Four ways <span className="text-royal">we work with you</span></>} intro="Whether you run a club, train as an individual, have a young footballer at home or need expert advice – there’s a part of ASPARC built for you." />
         <DivisionGrid />
       </Section>
+
+      <BookStrip onlineBooking={Boolean(site.onlineBooking)} offer={site.offer ?? null} />
 
       {/* ACADEMY */}
       <section className="relative overflow-hidden bg-charcoal text-white" aria-label={ACADEMY.name}>
@@ -166,11 +175,13 @@ export function HomeView({ site }: { site: PublicSiteData }) {
         </div>
       </Section>
 
+      {site.reviews && <ReviewsBlock reviews={site.reviews} />}
+
       <CtaBand
         title="Ready to start?"
-        text="Tell us about your goals and the ASPARC team will be in touch – or ask ASPARC AI any time."
-        primary={{ href: '/contact', label: 'Send an enquiry' }}
-        secondary={{ href: '/contact?form=booking', label: 'Request a booking' }}
+        text="Book your first session online, or tell us about your goals and the ASPARC team will be in touch."
+        primary={site.onlineBooking ? { href: `/book${site.offer ? `?code=${encodeURIComponent(site.offer.code)}` : ''}`, label: 'Book online' } : { href: '/contact?form=booking', label: 'Request a booking' }}
+        secondary={{ href: '/contact', label: 'Send an enquiry' }}
       />
     </>
   );

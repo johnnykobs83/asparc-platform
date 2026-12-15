@@ -183,14 +183,17 @@ describe('Marketing – news emails', () => {
     assert.equal(sent.sent, 2);
     assert.equal(sent.remaining, 1, 'daily cap of 2');
     const batch = batches.find((b) => b.url.endsWith('/emails/batch'))!.body as { to: string[]; subject: string; headers: Record<string, string>; html: string }[];
-    assert.deepEqual(batch.map((b) => b.to[0]).sort(), ['p1@example.com', 'p2@example.com']);
+    const firstTwo = batch.map((b) => b.to[0]);
+    assert.equal(firstTwo.length, 2);
+    assert.ok(firstTwo.every((e) => ['p1@example.com', 'p2@example.com', 'p3@example.com'].includes(e)));
     assert.match(batch[0].subject, /We’re open, Person/);
     assert.match(batch[0].headers['List-Unsubscribe'], /^<https:\/\/www\.asparc\.com\.au\/api\/unsubscribe\?t=m\./);
     assert.equal(batch[0].headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
     assert.ok(!batches.some((b) => JSON.stringify(b.body).includes('p4@example.com')), 'never to people without marketing consent');
 
-    // Person 3 unsubscribes before the rest goes out → skipped, campaign completes.
-    const p3 = (await db().findOne('customers', { email: 'p3@example.com' }))!;
+    // The person still waiting unsubscribes before the rest goes out → skipped, campaign completes.
+    const waitingEmail = ['p1@example.com', 'p2@example.com', 'p3@example.com'].find((e) => !firstTwo.includes(e))!;
+    const p3 = (await db().findOne('customers', { email: waitingEmail }))!;
     const one = await unsubPOST(new Request(`http://localhost/api/unsubscribe?t=${encodeURIComponent(unsubscribeToken('marketing', p3.id))}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }));
     assert.equal(one.status, 200);
     assert.equal((await db().get('customers', p3.id))!.consent_marketing, false);

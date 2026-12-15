@@ -72,7 +72,7 @@ export function SportsPerformanceView({ site }: { site: PublicSiteData }) {
         <Link href="/performance-testing" className="btn-outline">Performance testing</Link>
       </PageHero>
       {featured.map((s, i) => (
-        <FeaturedOffer key={s.id} s={s} id={i === 0 ? 'special' : undefined} showMore={false} />
+        <FeaturedOffer key={s.id} s={s} id={i === 0 ? 'special' : undefined} showMore={false} spots={site.spots?.[s.slug]} />
       ))}
       <Section>
         <SectionHeading eyebrow="What we offer" title="Performance services" intro="Programs are built around your sport, your training history and your goals. Where a price isn’t shown, it’s provided on enquiry while packages are finalised." />

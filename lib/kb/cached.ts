@@ -1,5 +1,7 @@
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { onlineBookingEnabled } from '../bookings/service';
+import { fetchGoogleReviews } from '../integrations/google-reviews';
+import { offerSpots, siteOffer } from '../site/live';
 import { getPublicSiteData } from './service';
 
 const SITE_DATA_TAG = 'site-data';
@@ -13,7 +15,13 @@ const SITE_DATA_TAG = 'site-data';
 export const getCachedPublicSiteData = unstable_cache(
   async () => {
     const [site, onlineBooking] = await Promise.all([getPublicSiteData(), onlineBookingEnabled().catch(() => false)]);
-    return { ...site, onlineBooking };
+    // Live numbers for the page: real spots left on "first N" offers and the website offer code.
+    const [spots, offer, reviews] = await Promise.all([
+      offerSpots(site.services).catch(() => ({})),
+      siteOffer(site.services).catch(() => null),
+      getCachedGoogleReviews().catch(() => null),
+    ]);
+    return { ...site, onlineBooking, spots, offer, reviews };
   },
   ['public-site-data'],
   {
@@ -21,6 +29,9 @@ export const getCachedPublicSiteData = unstable_cache(
     tags: [SITE_DATA_TAG],
   },
 );
+
+/** Google reviews change slowly and each lookup is a paid API call: refreshed twice a day. */
+const getCachedGoogleReviews = unstable_cache(fetchGoogleReviews, ['google-reviews'], { revalidate: 12 * 3600 });
 
 /** Call after an admin changes services or the knowledge base so the site updates immediately. */
 export function refreshPublicSiteData(): void {

@@ -6,7 +6,7 @@ import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, Loading, Notice, Pa
 
 // ------------------------------------------------------------------ types
 interface Link { id: string; slug: string; name: string; channel: string; campaign: string | null; destination: string; clicks: number; last_clicked_at: string | null; active: boolean; created_at: string }
-interface Code { id: string; code: string; description: string; discount_type: 'percent' | 'amount'; discount_value: number; service_slugs: string[]; starts_on: string | null; ends_on: string | null; max_uses: number | null; uses: number; first_visit_only: boolean; campaign: string | null; active: boolean; created_at: string }
+interface Code { id: string; code: string; description: string; discount_type: 'percent' | 'amount'; discount_value: number; service_slugs: string[]; starts_on: string | null; ends_on: string | null; max_uses: number | null; uses: number; first_visit_only: boolean; campaign: string | null; active: boolean; show_on_site?: boolean; created_at: string }
 interface Campaign { id: string; name: string; subject: string; preheader: string | null; heading: string; body: string; cta_label: string | null; cta_url: string | null; status: 'draft' | 'sending' | 'sent'; recipients: number; sent_count: number; failed_count: number; test_sent_at: string | null; started_at: string | null; sent_at: string | null; created_at: string; created_by?: string | null; approval_requested_at?: string | null }
 interface Post { id: string; post_date: string; channel: string; format: string; title: string; caption: string; hashtags: string; status: 'idea' | 'draft' | 'ready' | 'posted'; media_url: string | null; link_id: string | null; posted_url: string | null; notes: string | null; media_path?: string | null; bot_drafted_at?: string | null; approved_at?: string | null; published_at?: string | null; publish_error?: string | null; pack_sent_at?: string | null }
 interface Visit { appointment_id: string; ends_at: string; service_name: string; customer_name: string; request: { status: string; sent_at: string | null; error: string | null } | null; blocker: string | null }
@@ -267,7 +267,7 @@ function LinksTab({ ctx }: { ctx: Ctx }) {
   ];
 
   const codeCols: Column<Code>[] = [
-    { key: 'code', header: 'Code', render: (c) => <span><span className="font-mono font-semibold">{c.code}</span>{!c.active && <Badge className="ml-2">Off</Badge>}<span className="block text-xs text-muted">{c.description}</span></span>, sortValue: (c) => c.code },
+    { key: 'code', header: 'Code', render: (c) => <span><span className="font-mono font-semibold">{c.code}</span>{!c.active && <Badge className="ml-2">Off</Badge>}{c.active && c.show_on_site && <Badge tone="green" className="ml-2">On website</Badge>}<span className="block text-xs text-muted">{c.description}</span></span>, sortValue: (c) => c.code },
     { key: 'offer', header: 'Offer', render: (c) => <span>{c.discount_type === 'percent' ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}<span className="block text-xs text-muted">{c.service_slugs.length ? c.service_slugs.map((s) => d.services.find((x) => x.slug === s)?.name ?? s).join(', ') : 'Any priced service'}{c.first_visit_only ? ' · first visits only' : ''}</span></span> },
     { key: 'dates', header: 'Valid', render: (c) => <span className="text-xs">{c.starts_on ?? 'now'} → {c.ends_on ?? 'no end date'}</span> },
     { key: 'uses', header: 'Used', render: (c) => `${c.uses}${c.max_uses ? ` / ${c.max_uses}` : ''}`, sortValue: (c) => c.uses },
@@ -277,6 +277,20 @@ function LinksTab({ ctx }: { ctx: Ctx }) {
       render: (c) => (
         <span className="flex justify-end gap-1.5">
           <CopyButton text={`${d.site_url}/book?code=${c.code}`} label="Copy booking link" toast={toast} />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={async () => {
+              try {
+                await api(`/api/admin/marketing/codes/${c.id}`, { method: 'PATCH', body: { show_on_site: !c.show_on_site } });
+                await reload();
+              } catch (err) {
+                toast(errText(err), 'err');
+              }
+            }}
+          >
+            {c.show_on_site ? 'Hide from website' : 'Show on website'}
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -429,6 +443,7 @@ function CodeDrawer({ open, onClose, ctx }: { open: boolean; onClose: () => void
           ends_on: fd.get('ends_on') || null,
           max_uses: fd.get('max_uses') ? Number(fd.get('max_uses')) : null,
           first_visit_only: fd.get('first_visit_only') === 'on',
+          show_on_site: fd.get('show_on_site') === 'on',
           campaign: fd.get('campaign') || null,
         },
       });
@@ -463,6 +478,7 @@ function CodeDrawer({ open, onClose, ctx }: { open: boolean; onClose: () => void
           <Field label="Campaign (optional)"><input name="campaign" className="field" defaultValue="bundoora-launch" maxLength={80} /></Field>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="first_visit_only" className="accent-royal" /> First visit only (anyone with an earlier booking can’t use it)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="show_on_site" className="accent-royal" /> Show on the website (booking bar, home page and phone “Book now” bar)</label>
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={f.busy}>{f.busy ? 'Saving…' : 'Add code'}</Button></div>
       </form>
     </Drawer>

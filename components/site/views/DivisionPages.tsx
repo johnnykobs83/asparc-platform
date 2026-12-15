@@ -147,7 +147,7 @@ export function ClinicView({ site }: { site: PublicSiteData }) {
         </div>
       </Section>
       {featured.map((s) => (
-        <FeaturedOffer key={s.id} s={s} />
+        <FeaturedOffer key={s.id} s={s} spots={site.spots?.[s.slug]} />
       ))}
       {priced.length > 0 && (
         <Section tone="mist">
