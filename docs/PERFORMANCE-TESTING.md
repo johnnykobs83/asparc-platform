@@ -48,6 +48,50 @@ It works like Movement Analysis. Results are rated by a fixed rubric. A narrativ
    - Top-10 leaderboards per test.
    - The squad's average profile.
 
+## Tests you build (Tests & evidence → Build a test)
+
+Staff can add any test they run. A built test then appears everywhere a built-in test does: the test picker, the results grid, reports, the squad view, leaderboards and athletes' profiles. The builder asks for:
+
+1. **The test**
+   - name and a short label for the results grid;
+   - the quality it measures;
+   - unit and decimal places;
+   - whether higher or lower is better;
+   - a plausible range (typos outside it are rejected);
+   - best-of-trials or one value;
+   - optionally, separate left and right sides. These get a left–right comparison in reports: LSI for power tests, otherwise the difference compared with the smallest real change.
+2. **Protocol**
+   - equipment, set-up, procedure, scoring, common errors and safety;
+   - a sentence for the athlete on why the test matters.
+3. **Smallest real change**, in units or %. Smaller changes are reported as measurement noise. Add a source if the measurement error is published; otherwise it is labelled an ASPARC standard.
+4. **Benchmarks** (optional; the first that fits the athlete's sex and age is used):
+   - *Cut-offs:* a good value and a fair value, with an optional age range.
+   - *Percentile table:* rows by age with P10–P90 (P50 plus at least one other required). At or above P50 is good, P25–P50 fair, below that work on.
+   - Each benchmark is either **Research** or an **ASPARC target**:
+     - Research needs its source and the population it describes. Both are printed on reports and in the reference list.
+     - An ASPARC target needs no source and is labelled as such everywhere.
+   - With no benchmark, athletes are tracked against their own previous results.
+   - The form checks the benchmarks:
+     - good must be on the better side of fair;
+     - percentiles must run the right way;
+     - every value must sit inside the plausible range.
+   - **Try a result** previews how a value is rated for a given age and sex.
+5. **Program exercises**, suggested when the test needs work.
+
+Once results use a test, its unit, direction and left/right setting are locked, so earlier results aren't misread. Name, protocol, benchmarks and the other settings can still change. A test with results can't be deleted. Archive it instead: it's hidden from new sessions, and its results stay readable. Deleting is owner-only and is only possible before any results exist. Built tests are stored in `perf_custom_tests` (migration `20261218000023`), and results use the test's key (`x_…`, plus `_left` / `_right`).
+
+## Results on the client profile
+
+Every result is stored against the client (`perf_results.customer_id`). Admin → Clients → a client → **Performance testing** shows:
+
+- their testing profile;
+- domain scores from their latest results;
+- every test with its latest value, rating, and change since the previous result (judged against the test's noise);
+- the full dated history per test, including invalid and pain-flagged trials;
+- their reports, with links.
+
+The same panel appears in the athlete drawer under Athletes & teams. It is backed by `GET /api/admin/performance/athletes/:customerId`.
+
 ## How results are rated (`lib/performance/evaluate.ts`)
 
 Each result is rated in one of three ways:
@@ -107,6 +151,6 @@ Only purchasable services are suggested or accepted. **Buy** checks that the ser
 
 ## Going live
 
-1. Apply `supabase/migrations/20261218000022_performance_testing.sql` to the Supabase project. Until it's applied, the section shows a message asking for it.
+1. Apply `supabase/migrations/20261218000022_performance_testing.sql` and `20261218000023_perf_custom_tests.sql` to the Supabase project. Until they're applied, the section shows a message asking for them.
 2. Deploy.
 3. Optional: set `OPENAI_API_KEY` for AI-written summaries. Without it, a summary is written from the ratings.

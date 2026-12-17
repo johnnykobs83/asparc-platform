@@ -180,6 +180,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   perf_athletes: { team_id: null, sex: null, position: null, dominant_leg: null, squad_number: null, status: 'active', notes: null },
   perf_sessions: { team_id: null, status: 'draft', location: null, surface: null, conditions: null, tester: null, tests: [], athlete_ids: [], notes: null, created_by: null },
   perf_results: { trials: [], extra: null, status: 'completed', pain_flag: false, notes: null, created_by: null },
+  perf_custom_tests: { higher: true, dp: 1, trials: 'best', bilateral: false, noise: {}, norms: [], protocol: {}, why: null, exercises: [], status: 'active', created_by: null },
   perf_reports: {
     customer_id: null, athlete_email: null, status: 'draft', evaluation: {}, narrative: {}, program: [], program_shared: null, program_shared_at: null, program_shared_by: null,
     offer_service_ids: [], share_nonce: null, share_expires_at: null, emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null,
@@ -227,4 +228,5 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'perf_sessions',
   'perf_results',
   'perf_reports',
+  'perf_custom_tests',
 ]);

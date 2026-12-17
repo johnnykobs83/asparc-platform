@@ -71,6 +71,8 @@ export interface PercentileNorm {
   population: string;
   sex: Sex | 'any';
   byAge: Record<number, Centiles>;
+  /** Published norms are research; a coach's own squad table is coaching. Default research. */
+  basis?: 'research' | 'coaching';
 }
 /** A published normal range or an ASPARC standard: good at or beyond `good`, fair at or beyond `fair`. */
 export interface CutNorm {
@@ -148,8 +150,10 @@ export interface TestDef {
   whyRef?: string;
   /** Program exercises when this test needs work. */
   exercises: string[];
-  /** Hidden from the test picker (measured as part of another entry). */
+  /** Hidden from the test picker (measured as part of another entry, or an archived custom test). */
   hidden?: boolean;
+  /** Built by staff in the dashboard (perf_custom_tests). */
+  custom?: boolean;
 }
 
 const SPRINT_NOISE = { pct: 2, basis: 'coaching' as const, ref: 'mirkov08' };

@@ -11,8 +11,9 @@ import { isOpenAIConfigured } from '../ai/openai';
 import { askAI, type Narrative } from '../movement/narrative';
 import { notify } from '../notifications/service';
 import { melbourneDate } from '../time/melbourne';
-import { DOMAIN_SERVICES, DOMAINS, FLAGSHIP_SERVICE, JUNIOR_SERVICE, TEST, type DomainKey } from './catalog';
-import { ageOn, evaluate, loadVelocity, rast, type DomainRubric, type Entry, type Evaluation, type HistoryPoint, type Week } from './evaluate';
+import { DOMAIN_SERVICES, DOMAINS, FLAGSHIP_SERVICE, JUNIOR_SERVICE, type DomainKey, type TestDef } from './catalog';
+import { loadCatalog } from './custom';
+import { ageOn, evaluate, fmt, loadVelocity, progress, rast, type DomainRubric, type Entry, type Evaluation, type HistoryPoint, type Week } from './evaluate';
 
 /**
  * Performance Testing: squads, testing sessions, results, and one report per
@@ -121,7 +122,14 @@ export async function updateAthlete(customerId: string, raw: unknown) {
 
 // ------------------------------------------------------------------ sessions and results
 const isDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-18');
-const TestKeys = z.array(z.string().refine((k) => !!TEST[k], 'Unknown test')).max(40);
+const TestKeys = z.array(z.string().min(2).max(40)).max(60);
+/** Every key must be a built-in or dashboard-built test. */
+async function checkTests(keys: string[] | undefined) {
+  if (!keys?.length) return;
+  const { test } = await loadCatalog();
+  const bad = keys.filter((k) => !test[k]);
+  if (bad.length) throw new HttpError(422, `Unknown test: ${bad.join(', ')}`);
+}
 export const SessionInput = z.object({
   name: z.string().trim().min(2, 'Name the session').max(120),
   team_id: z.string().uuid().nullable().optional(),
@@ -142,6 +150,7 @@ export async function listSessions() {
 
 export async function createSession(raw: unknown, session: Session) {
   const v = SessionInput.parse(raw);
+  await checkTests(v.tests);
   const repo = db();
   let athletes = v.athlete_ids;
   if (v.team_id) {
@@ -161,6 +170,7 @@ async function getSession(id: string): Promise<PerfSession> {
 export async function updateSession(id: string, raw: unknown) {
   const v = SessionInput.partial().strict().parse(raw);
   await getSession(id);
+  await checkTests(v.tests);
   if (v.athlete_ids) for (const a of v.athlete_ids) if (!(await db().get('customers', a))) throw new HttpError(404, 'One of the athletes was not found');
   return (await db().update('perf_sessions', id, v))!;
 }
@@ -198,7 +208,7 @@ export async function sessionDetail(id: string) {
 
 const ResultInput = z.object({
   customer_id: z.string().uuid(),
-  test_key: z.string().refine((k) => !!TEST[k], 'Unknown test'),
+  test_key: z.string().min(2).max(40),
   /** null removes the result. */
   value: z.number().finite().nullable().optional(),
   trials: z.array(z.number().finite()).max(12).optional(),
@@ -210,8 +220,7 @@ const ResultInput = z.object({
 export const ResultsInput = z.object({ results: z.array(ResultInput).max(2000) }).strict();
 
 /** The value stored for a test: best trial, RAST mean, or the velocity estimate of 1RM. */
-function resolveValue(r: z.infer<typeof ResultInput>, mass: number | null): number | null {
-  const t = TEST[r.test_key];
+function resolveValue(t: TestDef, r: z.infer<typeof ResultInput>, mass: number | null): number | null {
   if (r.test_key === 'rast' && r.trials?.length) return rast(r.trials, mass)?.mean ?? null;
   if (r.test_key === 'squat_lv' && r.extra?.points?.length) return loadVelocity(r.extra.points)?.e1rm ?? r.value ?? null;
   if (r.value != null) return r.value;
@@ -223,21 +232,23 @@ function resolveValue(r: z.infer<typeof ResultInput>, mass: number | null): numb
 export async function saveResults(sessionId: string, raw: unknown, session: Session) {
   const s = await getSession(sessionId);
   const { results } = ResultsInput.parse(raw);
+  const { test } = await loadCatalog();
   const repo = db();
   const existing = await repo.list('perf_results', { eq: { session_id: sessionId }, limit: 20000 });
   const errors: { customer_id: string; test_key: string; message: string }[] = [];
   let saved = 0, removed = 0;
   for (const r of results) {
     if (!s.athlete_ids.includes(r.customer_id)) { errors.push({ customer_id: r.customer_id, test_key: r.test_key, message: 'Not in this session' }); continue; }
+    const t = test[r.test_key];
+    if (!t) { errors.push({ customer_id: r.customer_id, test_key: r.test_key, message: 'Unknown test' }); continue; }
     const mass = results.find((x) => x.customer_id === r.customer_id && x.test_key === 'body_mass_kg')?.value
       ?? existing.find((x) => x.customer_id === r.customer_id && x.test_key === 'body_mass_kg')?.value ?? null;
     const prev = existing.find((x) => x.customer_id === r.customer_id && x.test_key === r.test_key);
-    const value = resolveValue(r, mass);
+    const value = resolveValue(t, r, mass);
     if (value == null) {
       if (prev && (r.value === null || (r.trials && !r.trials.length))) { await repo.remove('perf_results', prev.id); removed++; }
       continue;
     }
-    const t = TEST[r.test_key];
     if (value < t.min || value > t.max) { errors.push({ customer_id: r.customer_id, test_key: r.test_key, message: `${t.name} should be between ${t.min} and ${t.max} ${t.unit}` }); continue; }
     const row: Partial<PerfResult> = {
       value: Number(value.toFixed(Math.max(t.dp, 2))),
@@ -380,7 +391,8 @@ export async function composeReport(sessionId: string, customerId: string, sessi
   const { entries, history, lastMass } = await entriesFor(s, customerId);
   if (!Object.keys(entries).length) throw new HttpError(422, `No results saved for ${c.full_name} yet.`);
   ctx.bodyMass = lastMass;
-  const ev = evaluate(entries, ctx, history);
+  const cat = await loadCatalog();
+  const ev = evaluate(entries, ctx, history, cat);
   const narrative = await writeNarrative(ev, ctx.firstName);
   const program = combineProgram(ev.domains);
   const prev = await repo.findOne('perf_reports', { session_id: sessionId, customer_id: customerId });
@@ -590,6 +602,7 @@ export async function squadOverview(teamId: string | null) {
   const athletes = (await listAthletes({ team_id: teamId })).filter((a) => a.status !== 'inactive');
   const sessions = new Map((await repo.list('perf_sessions', { limit: 2000 })).map((s) => [s.id, s]));
   const today = melbourneDate();
+  const cat = await loadCatalog(), TEST = cat.test;
   const out = [];
   const board: Record<string, { customer_id: string; name: string; value: number; date: string }[]> = {};
   for (const a of athletes) {
@@ -600,7 +613,7 @@ export async function squadOverview(teamId: string | null) {
       if (!latest[r.test_key] || latest[r.test_key].date <= d) latest[r.test_key] = { value: r.value, date: d, trials: r.trials, extra: r.extra };
     }
     const entries: Record<string, Entry> = Object.fromEntries(Object.entries(latest).map(([k, v]) => [k, { value: v.value, trials: v.trials, extra: v.extra as Entry['extra'] }]));
-    const ev = Object.keys(entries).length ? evaluate(entries, { sex: a.sex, age: ageOn(a.date_of_birth, today), firstName: firstName(a.full_name), bodyMass: null }) : null;
+    const ev = Object.keys(entries).length ? evaluate(entries, { sex: a.sex, age: ageOn(a.date_of_birth, today), firstName: firstName(a.full_name), bodyMass: null }, {}, cat) : null;
     const flags = ev ? ev.domains.flatMap((d) => d.findings.filter((f) => f.status === 'work').map((f) => f.label)) : [];
     for (const [k, v] of Object.entries(latest)) if (TEST[k] && TEST[k].domain !== 'body') (board[k] ??= []).push({ customer_id: a.customer_id, name: a.full_name, value: v.value, date: v.date });
     out.push({ ...a, tested: Object.keys(latest).length, last_tested: Object.values(latest).map((v) => v.date).sort().pop() ?? null, profile: ev?.profile ?? {}, flags });
@@ -615,6 +628,57 @@ export async function squadOverview(teamId: string | null) {
     if (xs.length) avg[d.key] = Math.round(xs.reduce((s, x) => s + x, 0) / xs.length);
   }
   return { athletes: out, leaderboards, squad_profile: avg };
+}
+
+// ------------------------------------------------------------------ one athlete's full history (client profile)
+/**
+ * Everything Performance Testing holds for one client: their testing profile,
+ * every result in every session grouped by test (with change since the last
+ * test and the latest rating), and their reports. Shown on the client profile.
+ */
+export async function athleteHistory(customerId: string) {
+  const repo = db();
+  const c = await repo.get('customers', customerId);
+  if (!c) throw new HttpError(404, 'Client not found');
+  const p = await repo.findOne('perf_athletes', { customer_id: customerId });
+  const [profile] = p ? await rows([p]) : [null];
+  const cat = await loadCatalog();
+  const results = await repo.list('perf_results', { eq: { customer_id: customerId }, limit: 20000 });
+  const sessions = new Map<string, PerfSession>();
+  for (const id of new Set(results.map((r) => r.session_id))) { const x = await repo.get('perf_sessions', id); if (x) sessions.set(id, x); }
+  const order = (a: PerfResult, b: PerfResult) => {
+    const sa = sessions.get(a.session_id)!, sb = sessions.get(b.session_id)!;
+    return sa.date.localeCompare(sb.date) || sa.created_at.localeCompare(sb.created_at);
+  };
+  const usable = results.filter((r) => sessions.has(r.session_id)).sort(order);
+
+  // Latest completed value per test, rated the same way as a report.
+  const latest: Record<string, Entry> = {};
+  for (const r of usable) if (r.status === 'completed') latest[r.test_key] = { value: r.value, trials: r.trials, extra: r.extra as Entry['extra'] };
+  const today = melbourneDate();
+  const ev = Object.keys(latest).length ? evaluate(latest, { sex: p?.sex ?? null, age: ageOn(c.date_of_birth, today), firstName: firstName(c.full_name), bodyMass: null }, {}, cat) : null;
+  const rating = new Map<string, { status: string; target: string; basis: string }>();
+  for (const d of ev?.domains ?? []) for (const f of d.findings) rating.set(f.key, { status: f.status, target: f.target, basis: f.basis });
+
+  const byTest = new Map<string, PerfResult[]>();
+  for (const r of usable) (byTest.get(r.test_key) ?? byTest.set(r.test_key, []).get(r.test_key)!).push(r);
+  const tests = [...byTest.entries()].map(([key, list]) => {
+    const t = cat.test[key];
+    const done = list.filter((r) => r.status === 'completed');
+    const last = done[done.length - 1];
+    const prev = done.slice(0, -1).map((r) => ({ date: sessions.get(r.session_id)!.date, value: r.value }));
+    const change = t && last ? progress(t, last.value, prev) : null;
+    return {
+      test_key: key, name: t?.name ?? key, short: t?.short ?? key, unit: t?.unit ?? '', domain: t?.domain ?? 'body', higher: t?.higher ?? true, custom: !!t?.custom,
+      latest: last ? { value: last.value, text: t ? fmt(t, last.value) : String(last.value), date: sessions.get(last.session_id)!.date } : null,
+      change: change ? { text: change.text, direction: change.change } : null,
+      rating: rating.get(key) ?? null,
+      points: list.map((r) => ({ id: r.id, session_id: r.session_id, session_name: sessions.get(r.session_id)!.name, date: sessions.get(r.session_id)!.date, value: r.value, text: t ? fmt(t, r.value) : String(r.value), status: r.status, pain_flag: r.pain_flag, notes: r.notes })),
+    };
+  }).sort((a, b) => DOMAINS.findIndex((d) => d.key === a.domain) - DOMAINS.findIndex((d) => d.key === b.domain) || a.name.localeCompare(b.name));
+
+  const sessionList = [...sessions.values()].sort((a, b) => b.date.localeCompare(a.date)).map((s) => ({ id: s.id, name: s.name, date: s.date, results: usable.filter((r) => r.session_id === s.id).length }));
+  return { client: { id: c.id, full_name: c.full_name, email: c.email, date_of_birth: c.date_of_birth ?? null }, profile, latest_profile: ev?.profile ?? {}, tests, sessions: sessionList, reports: await listReports({ customer_id: customerId }) };
 }
 
 // ------------------------------------------------------------------ team sign-up link (public)
@@ -676,4 +740,3 @@ export async function joinTeam(token: string, raw: unknown) {
   return { ok: true, team: team.name };
 }
 
-export const testNames = (keys: string[]) => listText(keys.map((k) => TEST[k]?.short ?? k));

@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { DOMAINS, REFS, TEST, VISIBLE_TESTS, type DomainKey, type TestDef } from '@/lib/performance/catalog';
-import { api, fmtDate, fmtMoney, useApi } from '../api';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type { PerfCustomTest } from '@/lib/db/types';
+import { DOMAINS, EXERCISES, REFS, type DomainKey, type TestDef } from '@/lib/performance/catalog';
+import { buildCatalog, CustomTestInput, type Catalog, type NormIn } from '@/lib/performance/custom-defs';
+import { normFor, rateCut, ratePercentile } from '@/lib/performance/evaluate';
+import { api, ApiError, fmtDate, fmtMoney, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, useToast, type Column } from '../ui';
 
 // ------------------------------------------------------------------ shapes from the API
@@ -39,10 +42,19 @@ function ProfileChips({ p }: { p: Partial<Record<DomainKey, number>> | undefined
 }
 
 type Tab = 'squad' | 'sessions' | 'athletes' | 'library';
+type CustomRow = PerfCustomTest & { in_use: boolean };
+
+/** Built-in tests plus the ones staff built, shared by every tab. */
+type Cat = Catalog & { visible: TestDef[] };
+const withVisible = (c: Catalog): Cat => ({ ...c, visible: c.tests.filter((t) => !t.hidden) });
+const CatCtx = createContext<Cat>(withVisible(buildCatalog([])));
+const useCat = () => useContext(CatCtx);
 
 /** Performance Testing: squads, testing sessions, results entry, research-rated reports and programs to buy. */
 export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
-  const data = useApi<{ teams: Team[]; athletes: Athlete[]; sessions: SessionRow[] }>('/api/admin/performance');
+  const data = useApi<{ teams: Team[]; athletes: Athlete[]; sessions: SessionRow[]; custom_tests: CustomRow[] }>('/api/admin/performance');
+  const custom = useMemo(() => data.data?.custom_tests ?? [], [data.data]);
+  const cat = useMemo(() => withVisible(buildCatalog(custom)), [custom]);
   const [tab, setTab] = useState<Tab>('squad');
   const [openSession, setOpenSession] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -51,6 +63,7 @@ export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
   const notReady = data.error && /perf_|PGRST205|does not exist/i.test(data.error);
 
   return (
+    <CatCtx.Provider value={cat}>
     <div className="space-y-6">
       {toastNode}
       <PageHeader
@@ -59,19 +72,19 @@ export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
         actions={<Button onClick={() => { setTab('sessions'); setCreating(true); }}>New testing session</Button>}
       />
       <nav className="flex flex-wrap gap-2" aria-label="Performance testing">
-        {([['squad', 'Squad overview'], ['sessions', `Sessions (${sessions.length})`], ['athletes', `Athletes & teams (${athletes.length})`], ['library', 'Test library & evidence']] as [Tab, string][]).map(([k, l]) => (
+        {([['squad', 'Squad overview'], ['sessions', `Sessions (${sessions.length})`], ['athletes', `Athletes & teams (${athletes.length})`], ['library', `Tests & evidence (${cat.visible.length})`]] as [Tab, string][]).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setTab(k)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === k ? 'bg-royal text-white' : 'bg-white text-ink ring-1 ring-line hover:bg-mist'}`}>{l}</button>
         ))}
       </nav>
 
       {data.loading && !data.data ? <Loading /> : notReady ? (
-        <ErrorNote message="The performance testing tables aren’t in the database yet. Run supabase/migrations/20261218000022_performance_testing.sql." />
+        <ErrorNote message="The performance testing tables aren’t in the database yet. Run the Performance Testing migrations in supabase/migrations (20261218000022 and 20261218000023)." />
       ) : data.error ? <ErrorNote message={data.error} /> : (
         <>
           {tab === 'squad' && <SquadTab teams={teams} />}
           {tab === 'sessions' && <SessionsTab sessions={sessions} teams={teams} athletes={athletes} creating={creating} setCreating={setCreating} onOpen={setOpenSession} onCreated={async (id) => { await data.reload(); setOpenSession(id); toast('Session created: enter results'); }} onError={(m) => toast(m, 'err')} />}
           {tab === 'athletes' && <AthletesTab teams={teams} athletes={athletes} canDelete={can('data:delete')} onChanged={async (m) => { toast(m); await data.reload(); }} onError={(m) => toast(m, 'err')} />}
-          {tab === 'library' && <LibraryTab />}
+          {tab === 'library' && <LibraryTab custom={custom} canDelete={can('data:delete')} onChanged={async (m) => { toast(m); await data.reload(); }} onError={(m) => toast(m, 'err')} />}
         </>
       )}
 
@@ -79,6 +92,7 @@ export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
         {openSession && <SessionDetail id={openSession} athletes={athletes} canDelete={can('data:delete')} onToast={toast} onDeleted={async () => { setOpenSession(null); toast('Session deleted'); await data.reload(); }} />}
       </Drawer>
     </div>
+    </CatCtx.Provider>
   );
 }
 
@@ -128,17 +142,18 @@ function SquadTab({ teams }: { teams: Team[] }) {
 
 // ------------------------------------------------------------------ sessions
 function TestPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const { visible, tests: all } = useCat();
   const set = new Set(value);
-  const toggle = (k: string) => { const n = new Set(set); n.has(k) ? n.delete(k) : n.add(k); onChange(VISIBLE_TESTS.map((t) => t.key).filter((x) => n.has(x))); };
+  const toggle = (k: string) => { const n = new Set(set); n.has(k) ? n.delete(k) : n.add(k); onChange(all.map((t) => t.key).filter((x) => n.has(x))); };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {DOMAINS.map((d) => (
         <fieldset key={d.key} className="rounded-lg border border-line p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted">{d.name}</legend>
-          {VISIBLE_TESTS.filter((t) => t.domain === d.key).map((t) => (
+          {visible.filter((t) => t.domain === d.key).map((t) => (
             <label key={t.key} className="flex items-center gap-2 py-0.5 text-sm">
               <input type="checkbox" checked={set.has(t.key)} onChange={() => toggle(t.key)} />
-              <span>{t.name}{t.norms.length ? <span className="ml-1 text-[10px] font-semibold uppercase text-success">norms</span> : null}</span>
+              <span>{t.name}{t.norms.length ? <span className="ml-1 text-[10px] font-semibold uppercase text-success">{t.custom ? 'benchmark' : 'norms'}</span> : null}{t.custom ? <span className="ml-1 text-[10px] font-semibold uppercase text-royal">yours</span> : null}</span>
             </label>
           ))}
         </fieldset>
@@ -245,15 +260,16 @@ function SessionDetail({ id, athletes: allAthletes, canDelete, onToast, onDelete
   const [editTests, setEditTests] = useState(false);
   const [openReport, setOpenReport] = useState<string | null>(null);
   const [addAthlete, setAddAthlete] = useState('');
+  const { test: TEST } = useCat();
   const s = d.data?.session;
-  const tests = useMemo(() => (s?.tests ?? []).map((k) => TEST[k]).filter(Boolean), [s?.tests]);
+  const tests = useMemo(() => (s?.tests ?? []).map((k) => TEST[k]).filter(Boolean), [s?.tests, TEST]);
   useEffect(() => {
     if (!d.data) return;
     const c: Record<string, string> = {};
-    for (const r of d.data.results) c[`${r.customer_id}|${r.test_key}`] = cellText(TEST[r.test_key], r);
+    for (const r of d.data.results) if (TEST[r.test_key]) c[`${r.customer_id}|${r.test_key}`] = cellText(TEST[r.test_key], r);
     setCells(c);
     setDirty(new Set());
-  }, [d.data]);
+  }, [d.data, TEST]);
 
   async function run<T>(fn: () => Promise<T>, msg: string | ((r: T) => string)) {
     setBusy(true);
@@ -550,26 +566,70 @@ function AthleteForm({ athlete, teams, onSaved, onError }: { athlete: Athlete | 
       </div>
       <Button disabled={busy || (!athlete && (mode === 'find' ? !pick : c.full_name.trim().length < 2))} onClick={save}>{athlete ? 'Save' : 'Add athlete'}</Button>
       {athlete && <a href={`/admin/clients?id=${athlete.customer_id}`} className="block text-sm font-semibold text-royal hover:underline">Open the client profile</a>}
+      {athlete && <ClientPerformancePanel customerId={athlete.customer_id} />}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ library
-function LibraryTab() {
+
+// ------------------------------------------------------------------ library: built-in tests, tests staff build, evidence
+const normLabel = (n: TestDef['norms'][number]) => (n.kind === 'percentile' ? (n.basis === 'coaching' ? 'ASPARC percentile table' : 'Percentiles') : n.basis === 'research' ? 'Normal range' : 'ASPARC target');
+
+function LibraryTab({ custom, canDelete, onChanged, onError }: { custom: CustomRow[]; canDelete: boolean; onChanged: (m: string) => Promise<void>; onError: (m: string) => void }) {
+  const cat = useCat();
   const [open, setOpen] = useState<string | null>(null);
-  const t = open ? TEST[open] : null;
+  const [edit, setEdit] = useState<CustomRow | 'new' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const t = open ? cat.test[open] : null;
+  const customRefs = custom.flatMap((c) => [...(c.norms as NormIn[]).map((n) => n.source), (c.noise as { source?: string | null }).source]).filter((x): x is string => !!x);
+  async function run(fn: () => Promise<unknown>, msg: string) {
+    setBusy(true);
+    try { await fn(); await onChanged(msg); } catch (e) { onError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
   return (
     <div className="space-y-6">
-      <Notice>Every rating comes from a published norm for a matching population and protocol, or a stated ASPARC coaching standard informed by the cited research. Where no norm fits the athlete’s age, sex and the test method, the result is tracked against their own previous results, and a change only counts when it is bigger than the test’s measurement noise. Norms are part of the code, so they can’t be edited by accident.</Notice>
+      <Notice>Built-in tests are rated against a published norm for a matching population and protocol, or a stated ASPARC coaching standard informed by the cited research. Where no norm fits the athlete’s age, sex and the test method, the result is tracked against their own previous results, and a change only counts when it is bigger than the test’s measurement noise. Built-in norms are part of the code, so they can’t be edited by accident.</Notice>
+
+      <Panel title="Your tests" actions={<Button size="sm" onClick={() => setEdit('new')}>Build a test</Button>}>
+        {custom.length === 0 ? (
+          <p className="text-sm text-muted">Build any test you run: choose the unit, whether higher or lower is better, a plausible range, left and right sides, the protocol, the smallest real change, and benchmarks with their source. It then appears in the test picker, the results grid, reports and athletes’ profiles like a built-in test.</p>
+        ) : (
+          <ul className="divide-y divide-line text-sm">
+            {custom.map((c) => {
+              const norms = c.norms as NormIn[];
+              return (
+                <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                  <span className="min-w-0 flex-1">
+                    <b>{c.name}</b> <span className="text-muted">{c.unit} · {DOMAIN_NAME[c.domain]} · {c.higher ? 'higher' : 'lower'} is better{c.bilateral ? ' · left & right' : ''}</span>
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {c.status === 'archived' && <Badge tone="neutral">Archived</Badge>}
+                      {c.in_use && <Badge tone="blue">Has results</Badge>}
+                      {norms.length === 0 ? <Badge>Own progress only</Badge> : norms.map((n, i) => <Badge key={i} tone={n.basis === 'research' ? 'green' : 'amber'}>{n.basis === 'research' ? 'Research' : 'ASPARC target'}{n.sex !== 'any' ? ` · ${n.sex}` : ''}</Badge>)}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setOpen(customKeyOf(c))}>View</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setEdit(c)}>Edit</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api(`/api/admin/performance/tests/${c.id}`, { method: 'PATCH', body: { status: c.status === 'archived' ? 'active' : 'archived' } }), c.status === 'archived' ? 'Test restored' : 'Test archived: hidden from new sessions, results kept')}>{c.status === 'archived' ? 'Restore' : 'Archive'}</Button>
+                    {canDelete && !c.in_use && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm(`Delete ${c.name}? It has no results yet. This cannot be undone.`)) void run(() => api(`/api/admin/performance/tests/${c.id}`, { method: 'DELETE' }), 'Test deleted'); }}>Delete</Button>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+
       {DOMAINS.map((d) => {
-        const ts = VISIBLE_TESTS.filter((x) => x.domain === d.key);
+        const ts = cat.visible.filter((x) => x.domain === d.key);
+        if (!ts.length) return null;
         return (
           <Panel key={d.key} title={d.name}>
             <ul className="divide-y divide-line text-sm">
               {ts.map((x) => (
                 <li key={x.key} className="flex flex-wrap items-start justify-between gap-2 py-2">
-                  <span className="min-w-0 flex-1"><b>{x.name}</b> <span className="text-muted">{x.unit}</span>
-                    <span className="block text-xs text-muted">{x.norms.length ? x.norms.map((n) => `${n.kind === 'percentile' ? 'Percentiles' : n.basis === 'research' ? 'Normal range' : 'ASPARC target'}: ${n.population}`).join(' · ') : 'No matching published norm: tracked against the athlete’s own results'}</span>
+                  <span className="min-w-0 flex-1"><b>{x.name}</b> <span className="text-muted">{x.unit}</span>{x.custom && <Badge tone="sky" className="ml-1">Your test</Badge>}
+                    <span className="block text-xs text-muted">{x.norms.length ? x.norms.map((n) => `${normLabel(n)}: ${n.population}`).join(' · ') : x.custom ? 'No benchmark: tracked against the athlete’s own results' : 'No matching published norm: tracked against the athlete’s own results'}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => setOpen(x.key)}>Protocol</Button>
                 </li>
@@ -579,18 +639,305 @@ function LibraryTab() {
         );
       })}
       <Panel title="References">
-        <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">{Object.values(REFS).map((r) => <li key={r}>{r}</li>)}</ol>
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">
+          {Object.values(REFS).map((r) => <li key={r}>{r}</li>)}
+          {[...new Set(customRefs)].map((r) => <li key={r}>{r} <span className="text-royal">(source added for your tests)</span></li>)}
+        </ol>
       </Panel>
       <Drawer open={!!t} onClose={() => setOpen(null)} title={t?.name ?? ''}>
         {t && (
           <div className="space-y-4 text-sm">
-            <p>{t.why}{t.whyRef ? <span className="text-muted"> ({REFS[t.whyRef].split('.')[0]})</span> : null}</p>
-            <KV items={[['Equipment', t.protocol.equipment], ['Set-up', t.protocol.setup], ['Procedure', t.protocol.procedure], ['Scoring', t.protocol.scoring], ['Common errors', t.protocol.errors], ['Safety', t.protocol.safety], ['Real change', `${t.noise.abs != null ? `more than ${t.noise.abs}${t.unit === '°' ? '°' : ` ${t.unit}`}` : `more than ${t.noise.pct}%`} (${t.noise.basis === 'research' ? 'published measurement error' : 'ASPARC standard'})`]]} />
-            {t.norms.map((n, i) => <p key={i} className="text-xs text-muted"><b>{n.kind === 'percentile' ? 'Percentile norms' : n.basis === 'research' ? 'Normal range' : 'ASPARC target'}</b> · {n.population}{n.kind === 'cut' ? ` · ${n.target}` : ''} · {REFS[n.ref]}</p>)}
+            <p>{t.why}{t.whyRef ? <span className="text-muted"> ({(cat.refs[t.whyRef] ?? '').split('.')[0]})</span> : null}</p>
+            <KV items={[['Better is', t.higher ? 'Higher' : 'Lower'], ['Plausible range', `${t.min}–${t.max} ${t.unit}`], ['Equipment', t.protocol.equipment], ['Set-up', t.protocol.setup], ['Procedure', t.protocol.procedure], ['Scoring', t.protocol.scoring], ['Common errors', t.protocol.errors], ['Safety', t.protocol.safety], ['Real change', `${t.noise.abs != null ? `more than ${t.noise.abs}${t.unit === '°' ? '°' : ` ${t.unit}`}` : `more than ${t.noise.pct}%`} (${t.noise.basis === 'research' ? `published measurement error: ${cat.refs[t.noise.ref] ?? ''}` : 'ASPARC standard'})`]]} />
+            {t.norms.map((n, i) => <p key={i} className="text-xs text-muted"><b>{normLabel(n)}</b> · {n.population}{n.kind === 'cut' ? ` · ${n.target}` : ''} · {cat.refs[n.ref]}</p>)}
             <p className="text-xs text-muted">Domain: {DOMAIN_NAME[t.domain]}</p>
           </div>
         )}
       </Drawer>
+      <Drawer wide open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Build a test' : edit ? `Edit ${edit.name}` : ''}>
+        {edit && <TestBuilder row={edit === 'new' ? null : edit} onSaved={async (m) => { setEdit(null); await onChanged(m); }} onError={onError} />}
+      </Drawer>
     </div>
+  );
+}
+const customKeyOf = (c: Pick<PerfCustomTest, 'key' | 'bilateral'>) => (c.bilateral ? `${c.key}_left` : c.key);
+
+// ------------------------------------------------------------------ test builder
+type Pcts = { age: string; p10: string; p25: string; p50: string; p75: string; p90: string };
+interface NormForm { kind: 'cut' | 'percentile'; basis: 'research' | 'coaching'; source: string; population: string; sex: 'any' | 'M' | 'F'; min_age: string; max_age: string; good: string; fair: string; rows: Pcts[] }
+interface BuilderForm {
+  name: string; short: string; domain: DomainKey; unit: string; higher: boolean; dp: string; min_value: string; max_value: string; trials: 'best' | 'none'; bilateral: boolean;
+  noise_type: 'abs' | 'pct'; noise_value: string; noise_source: string; norms: NormForm[];
+  protocol: TestDef['protocol']; why: string; exercises: string[];
+}
+const str = (x: number | null | undefined) => (x == null ? '' : String(x));
+const blankRow = (): Pcts => ({ age: '', p10: '', p25: '', p50: '', p75: '', p90: '' });
+const blankNorm = (kind: NormForm['kind']): NormForm => ({ kind, basis: 'coaching', source: '', population: '', sex: 'any', min_age: '', max_age: '', good: '', fair: '', rows: [blankRow()] });
+const PROTOCOL_FIELDS: [keyof TestDef['protocol'], string, string][] = [
+  ['equipment', 'Equipment', 'e.g. Tape measure, cones 5 m apart'],
+  ['setup', 'Set-up', 'Warm-up, start position, footwear, surface'],
+  ['procedure', 'Procedure', 'Exactly what the athlete does, and how many trials'],
+  ['scoring', 'Scoring', 'What is recorded, to what precision'],
+  ['errors', 'Common errors', 'What invalidates a trial'],
+  ['safety', 'Safety', 'Stop rules and who should not do it'],
+];
+
+function fromRow(r: PerfCustomTest | null): BuilderForm {
+  if (!r) return { name: '', short: '', domain: 'power', unit: '', higher: true, dp: '1', min_value: '', max_value: '', trials: 'best', bilateral: false, noise_type: 'pct', noise_value: '5', noise_source: '', norms: [], protocol: { equipment: '', setup: '', procedure: '', scoring: '', errors: '', safety: '' }, why: '', exercises: [] };
+  const noise = r.noise as { type: 'abs' | 'pct'; value: number; source?: string | null };
+  const p = r.protocol as Partial<TestDef['protocol']>;
+  return {
+    name: r.name, short: r.short, domain: r.domain, unit: r.unit, higher: r.higher, dp: String(r.dp), min_value: str(r.min_value), max_value: str(r.max_value), trials: r.trials, bilateral: r.bilateral,
+    noise_type: noise.type ?? 'pct', noise_value: str(noise.value), noise_source: noise.source ?? '',
+    norms: (r.norms as NormIn[]).map((n) => n.kind === 'cut'
+      ? { ...blankNorm('cut'), basis: n.basis, source: n.source ?? '', population: n.population ?? '', sex: n.sex, min_age: str(n.min_age), max_age: str(n.max_age), good: str(n.good), fair: str(n.fair) }
+      : { ...blankNorm('percentile'), basis: n.basis, source: n.source ?? '', population: n.population ?? '', sex: n.sex, rows: n.rows.map((x) => ({ age: str(x.age), p10: str(x.p10), p25: str(x.p25), p50: str(x.p50), p75: str(x.p75), p90: str(x.p90) })) }),
+    protocol: { equipment: p.equipment ?? '', setup: p.setup ?? '', procedure: p.procedure ?? '', scoring: p.scoring ?? '', errors: p.errors ?? '', safety: p.safety ?? '' },
+    why: r.why ?? '', exercises: r.exercises ?? [],
+  };
+}
+
+/** The form as the API reads it. Blank numbers become NaN (so validation names them) or null where optional. */
+function toInput(f: BuilderForm) {
+  const req = (x: string) => (x.trim() === '' ? NaN : Number(x));
+  const opt = (x: string) => (x.trim() === '' ? null : Number(x));
+  return {
+    name: f.name, short: f.short, domain: f.domain, unit: f.unit, higher: f.higher, dp: req(f.dp), min_value: req(f.min_value), max_value: req(f.max_value), trials: f.trials, bilateral: f.bilateral,
+    noise: { type: f.noise_type, value: req(f.noise_value), source: f.noise_source || null },
+    norms: f.norms.map((n) => n.kind === 'cut'
+      ? { kind: 'cut' as const, basis: n.basis, source: n.source || null, population: n.population || null, sex: n.sex, min_age: opt(n.min_age), max_age: opt(n.max_age), good: req(n.good), fair: req(n.fair) }
+      : { kind: 'percentile' as const, basis: n.basis, source: n.source || null, population: n.population || null, sex: n.sex, rows: n.rows.filter((r) => r.age.trim() !== '').map((r) => ({ age: req(r.age), p10: opt(r.p10), p25: opt(r.p25), p50: req(r.p50), p75: opt(r.p75), p90: opt(r.p90) })) }),
+    protocol: f.protocol, why: f.why || null, exercises: f.exercises,
+  };
+}
+
+const FIELD_NAMES: Record<string, string> = { name: 'Name', short: 'Short label', unit: 'Unit', dp: 'Decimals', min_value: 'Lowest plausible value', max_value: 'Highest plausible value', value: 'Smallest real change', source: 'Source', population: 'Who it describes', good: '“Good” value', fair: '“Fair” value', max_age: 'Maximum age', min_age: 'Minimum age', age: 'Age', p50: '50th percentile' };
+function issueText(path: (string | number)[], message: string) {
+  const at = path[0] === 'norms' ? `Benchmark ${Number(path[1]) + 1}${path[2] === 'rows' ? `, row ${Number(path[3]) + 1}` : ''}: ` : path[0] === 'noise' ? 'Smallest real change: ' : '';
+  const field = FIELD_NAMES[String(path[path.length - 1])];
+  const generic = /^(Expected number|Required|Invalid|Number must)/.test(message) || message.includes('received nan');
+  return `${at}${generic && field ? `${field} is missing or not a number` : message}`;
+}
+
+function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved: (m: string) => Promise<void>; onError: (m: string) => void }) {
+  const [f, setF] = useState<BuilderForm>(() => fromRow(row));
+  const [busy, setBusy] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
+  const [tryIt, setTryIt] = useState({ value: '', age: '', sex: 'M' as 'M' | 'F' });
+  const locked = !!row?.in_use;
+  const parsed = useMemo(() => CustomTestInput.safeParse(toInput(f)), [f]);
+  const set = <K extends keyof BuilderForm>(k: K, v: BuilderForm[K]) => setF((x) => ({ ...x, [k]: v }));
+  const setNorm = (i: number, patch: Partial<NormForm>) => setF((x) => ({ ...x, norms: x.norms.map((n, j) => (j === i ? { ...n, ...patch } : n)) }));
+
+  // Live preview: build the test as the server will and rate a sample value.
+  const preview = useMemo(() => {
+    if (!parsed.success) return null;
+    const v = Number(tryIt.value), age = tryIt.age.trim() === '' ? null : Number(tryIt.age);
+    if (tryIt.value.trim() === '' || !isFinite(v)) return null;
+    const c = buildCatalog([{ ...parsed.data, key: 'x_preview', id: 'preview', status: 'active', created_by: null, created_at: '', updated_at: '', why: parsed.data.why, protocol: parsed.data.protocol, exercises: parsed.data.exercises } as unknown as PerfCustomTest]);
+    const t = c.test[f.bilateral ? 'x_preview_left' : 'x_preview'];
+    if (v < t.min || v > t.max) return { text: `Outside the plausible range (${t.min}–${t.max}): the results grid would reject it.`, tone: 'red' as const };
+    const n = normFor(t, { sex: tryIt.sex, age });
+    if (!n) return { text: 'No benchmark fits this athlete (age or sex): tracked against their own previous results.', tone: 'neutral' as const };
+    if (n.kind === 'percentile' && age == null) return { text: 'Add an age to rate against a percentile table.', tone: 'neutral' as const };
+    const r = n.kind === 'percentile' ? ratePercentile(t, n, age!, v) : rateCut(t, n, v);
+    const label = r.status === 'good' ? 'Good' : r.status === 'fair' ? 'Fair' : 'Work on';
+    return { text: `${label}${'where' in r ? ` (${r.where})` : ''} · ${r.target} · ${n.kind === 'percentile' ? (n.basis === 'coaching' ? 'ASPARC table' : 'research norm') : n.basis === 'research' ? 'research' : 'ASPARC target'}`, tone: (r.status === 'good' ? 'green' : r.status === 'fair' ? 'amber' : 'red') as 'green' | 'amber' | 'red' };
+  }, [parsed, tryIt, f.bilateral]);
+
+  async function save() {
+    if (!parsed.success) { setIssues(parsed.error.issues.map((i) => issueText(i.path, i.message))); return; }
+    setIssues([]);
+    setBusy(true);
+    try {
+      if (row) await api(`/api/admin/performance/tests/${row.id}`, { method: 'PATCH', body: parsed.data });
+      else await api('/api/admin/performance/tests', { body: parsed.data });
+      await onSaved(row ? 'Test updated' : 'Test built: it’s now in the test picker');
+    } catch (e) {
+      if (e instanceof ApiError && e.fields) setIssues(Object.entries(e.fields).map(([k, m]) => issueText(k.split('.').map((x) => (/^\d+$/.test(x) ? Number(x) : x)), m)));
+      onError(e instanceof Error ? e.message : String(e));
+    } finally { setBusy(false); }
+  }
+
+  const unit = f.unit || 'units';
+  return (
+    <div className="space-y-5 text-sm">
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4">
+        <h3 className="font-semibold">1. The test</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><label className="field-label" htmlFor="tb-name">Name</label><input id="tb-name" className="field" placeholder="e.g. Single-leg hop for distance" value={f.name} onChange={(e) => set('name', e.target.value)} /></div>
+          <div><label className="field-label" htmlFor="tb-short">Short label (results grid)</label><input id="tb-short" className="field" maxLength={16} placeholder="e.g. SL hop" value={f.short} onChange={(e) => set('short', e.target.value)} /></div>
+          <div><label className="field-label" htmlFor="tb-domain">Quality it measures</label><select id="tb-domain" className="field" value={f.domain} onChange={(e) => set('domain', e.target.value as DomainKey)}>{DOMAINS.map((d) => <option key={d.key} value={d.key}>{d.name}</option>)}</select></div>
+          <div><label className="field-label" htmlFor="tb-unit">Unit</label><input id="tb-unit" className="field" maxLength={12} placeholder="cm, s, kg, °, reps, W…" value={f.unit} disabled={locked} onChange={(e) => set('unit', e.target.value)} /></div>
+          <div><label className="field-label" htmlFor="tb-dir">Better is</label><select id="tb-dir" className="field" value={f.higher ? 'h' : 'l'} disabled={locked} onChange={(e) => set('higher', e.target.value === 'h')}><option value="h">Higher (distance, height, reps, power)</option><option value="l">Lower (time, errors)</option></select></div>
+          <div><label className="field-label" htmlFor="tb-dp">Decimal places</label><select id="tb-dp" className="field" value={f.dp} onChange={(e) => set('dp', e.target.value)}>{['0', '1', '2', '3'].map((x) => <option key={x}>{x}</option>)}</select></div>
+          <div><label className="field-label" htmlFor="tb-min">Plausible range ({unit})</label><div className="flex items-center gap-2"><input id="tb-min" className="field" inputMode="decimal" placeholder="lowest" value={f.min_value} onChange={(e) => set('min_value', e.target.value)} /><span>to</span><input className="field" aria-label="Highest plausible value" inputMode="decimal" placeholder="highest" value={f.max_value} onChange={(e) => set('max_value', e.target.value)} /></div><p className="mt-1 text-xs text-muted">Typos outside this range are rejected in the results grid.</p></div>
+          <div><label className="field-label" htmlFor="tb-trials">Several trials</label><select id="tb-trials" className="field" value={f.trials} onChange={(e) => set('trials', e.target.value as 'best' | 'none')}><option value="best">Keep the best trial</option><option value="none">One value only</option></select></div>
+        </div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={f.bilateral} disabled={locked} onChange={(e) => set('bilateral', e.target.checked)} /> Test left and right sides separately (adds a left–right comparison to reports)</label>
+        {locked && <p className="text-xs text-warn">Results already use this test, so the unit, direction and left/right setting are locked. Archive it and build a new one to change those.</p>}
+      </section>
+
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4">
+        <h3 className="font-semibold">2. Protocol</h3>
+        <p className="text-xs text-muted">Write it so any coach runs it the same way: standardised protocols are what make results comparable over time.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {PROTOCOL_FIELDS.map(([k, label, ph]) => <div key={k}><label className="field-label" htmlFor={`tb-${k}`}>{label}</label><textarea id={`tb-${k}`} rows={2} className="field" placeholder={ph} value={f.protocol[k]} onChange={(e) => set('protocol', { ...f.protocol, [k]: e.target.value })} /></div>)}
+        </div>
+        <div><label className="field-label" htmlFor="tb-why">Why it matters (the athlete sees this)</label><textarea id="tb-why" rows={2} maxLength={400} className="field" value={f.why} onChange={(e) => set('why', e.target.value)} /></div>
+      </section>
+
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4">
+        <h3 className="font-semibold">3. Smallest real change</h3>
+        <p className="text-xs text-muted">A change smaller than this is treated as normal test-to-test noise, not progress. Use the test’s published measurement error (SEM, MDC or typical error) if there is one; otherwise it’s labelled an ASPARC standard.</p>
+        <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
+          <div className="flex items-center gap-2"><input className="field !w-24" inputMode="decimal" aria-label="Smallest real change" value={f.noise_value} onChange={(e) => set('noise_value', e.target.value)} /><select className="field !w-auto" aria-label="Change measured in" value={f.noise_type} onChange={(e) => set('noise_type', e.target.value as 'abs' | 'pct')}><option value="pct">%</option><option value="abs">{unit}</option></select></div>
+          <input className="field" aria-label="Source for the measurement error" placeholder="Source (optional), e.g. Author A, et al. Title. Journal 2020;12:1–9." value={f.noise_source} onChange={(e) => set('noise_source', e.target.value)} />
+        </div>
+      </section>
+
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">4. Benchmarks (optional)</h3>
+          <span className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => set('norms', [...f.norms, blankNorm('cut')])}>Add cut-offs</Button><Button size="sm" variant="secondary" onClick={() => set('norms', [...f.norms, blankNorm('percentile')])}>Add percentile table</Button></span>
+        </div>
+        <p className="text-xs text-muted">Each benchmark applies to the athletes it describes (sex and age); the first that fits is used. <b>Research</b> benchmarks need their source and population, and both are shown on reports. Without a source a benchmark is an <b>ASPARC target</b> and is labelled that way. With no benchmark, athletes are tracked against their own results.</p>
+        {f.norms.map((n, i) => (
+          <div key={i} className="space-y-3 rounded-lg border border-line p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <b>Benchmark {i + 1}: {n.kind === 'cut' ? 'cut-offs' : 'percentile table'}</b>
+              <Button size="sm" variant="ghost" onClick={() => set('norms', f.norms.filter((_, j) => j !== i))}>Remove</Button>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2"><input type="radio" checked={n.basis === 'research'} onChange={() => setNorm(i, { basis: 'research' })} /> Research (published)</label>
+              <label className="flex items-center gap-2"><input type="radio" checked={n.basis === 'coaching'} onChange={() => setNorm(i, { basis: 'coaching' })} /> ASPARC target (coaching standard)</label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input className="field" aria-label="Source" placeholder={n.basis === 'research' ? 'Source (required): Author A, et al. Title. Journal Year;Vol:pages.' : 'Informed by (optional)'} value={n.source} onChange={(e) => setNorm(i, { source: e.target.value })} />
+              <input className="field" aria-label="Who it describes" placeholder={n.basis === 'research' ? 'Who it describes (required), e.g. elite female netballers' : 'Who it’s for (optional)'} value={n.population} onChange={(e) => setNorm(i, { population: e.target.value })} />
+              <select className="field" aria-label="Sex" value={n.sex} onChange={(e) => setNorm(i, { sex: e.target.value as NormForm['sex'] })}><option value="any">Any sex</option><option value="M">Male</option><option value="F">Female</option></select>
+              {n.kind === 'cut' && <div className="flex items-center gap-2"><input className="field" inputMode="numeric" aria-label="Minimum age" placeholder="Min age" value={n.min_age} onChange={(e) => setNorm(i, { min_age: e.target.value })} /><span>to</span><input className="field" inputMode="numeric" aria-label="Maximum age" placeholder="Max age" value={n.max_age} onChange={(e) => setNorm(i, { max_age: e.target.value })} /></div>}
+            </div>
+            {n.kind === 'cut' ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div><label className="field-label">Good {f.higher ? 'at or above' : 'at or below'} ({unit})</label><input className="field" inputMode="decimal" value={n.good} onChange={(e) => setNorm(i, { good: e.target.value })} /></div>
+                <div><label className="field-label">Fair {f.higher ? 'at or above' : 'at or below'} ({unit})</label><input className="field" inputMode="decimal" value={n.fair} onChange={(e) => setNorm(i, { fair: e.target.value })} /><p className="mt-1 text-xs text-muted">Beyond fair is rated “work on”.</p></div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-muted">One row per age (age at last birthday). The 50th and at least one other percentile are needed. At or above the 50th is good, 25th–50th fair, below that work on.</p>
+                <div className="overflow-x-auto">
+                  <table className="text-sm">
+                    <thead className="text-left text-xs uppercase text-muted"><tr>{['Age', 'P10', 'P25', 'P50', 'P75', 'P90', ''].map((h) => <th key={h} className="px-1 py-1">{h}</th>)}</tr></thead>
+                    <tbody>
+                      {n.rows.map((r, j) => (
+                        <tr key={j}>
+                          {(['age', 'p10', 'p25', 'p50', 'p75', 'p90'] as const).map((k) => <td key={k} className="px-1 py-0.5"><input className="w-20 rounded border border-line px-2 py-1" inputMode="decimal" aria-label={`Row ${j + 1} ${k}`} value={r[k]} onChange={(e) => setNorm(i, { rows: n.rows.map((x, m) => (m === j ? { ...x, [k]: e.target.value } : x)) })} /></td>)}
+                          <td><button type="button" className="px-2 text-muted hover:text-danger" aria-label="Remove row" onClick={() => setNorm(i, { rows: n.rows.filter((_, m) => m !== j) })}>×</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setNorm(i, { rows: [...n.rows, blankRow()] })}>Add an age</Button>
+              </div>
+            )}
+          </div>
+        ))}
+        <div className="rounded-lg bg-mist p-3">
+          <p className="mb-2 font-semibold">Try a result</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="field !w-28" inputMode="decimal" placeholder={`Value (${unit})`} aria-label="Sample value" value={tryIt.value} onChange={(e) => setTryIt({ ...tryIt, value: e.target.value })} />
+            <input className="field !w-24" inputMode="numeric" placeholder="Age" aria-label="Sample age" value={tryIt.age} onChange={(e) => setTryIt({ ...tryIt, age: e.target.value })} />
+            <select className="field !w-auto" aria-label="Sample sex" value={tryIt.sex} onChange={(e) => setTryIt({ ...tryIt, sex: e.target.value as 'M' | 'F' })}><option value="M">Male</option><option value="F">Female</option></select>
+          </div>
+          <p className="mt-2 text-sm">{!parsed.success ? <span className="text-muted">To preview ratings, finish: {issueText(parsed.error.issues[0].path, parsed.error.issues[0].message)}{parsed.error.issues.length > 1 ? ` (+${parsed.error.issues.length - 1} more)` : ''}</span> : preview ? <Badge tone={preview.tone}>{preview.text}</Badge> : <span className="text-muted">Type a value to see how it would be rated.</span>}</p>
+        </div>
+      </section>
+
+      <section className="space-y-3 rounded-lg border border-line bg-white p-4">
+        <h3 className="font-semibold">5. Program exercises (optional)</h3>
+        <p className="text-xs text-muted">Suggested in the athlete’s program when this test needs work.</p>
+        <div className="grid gap-1 sm:grid-cols-2">
+          {Object.entries(EXERCISES).map(([id, e]) => <label key={id} className="flex items-center gap-2"><input type="checkbox" checked={f.exercises.includes(id)} onChange={() => set('exercises', f.exercises.includes(id) ? f.exercises.filter((x) => x !== id) : f.exercises.length >= 8 ? f.exercises : [...f.exercises, id])} />{e.name}</label>)}
+        </div>
+      </section>
+
+      {issues.length > 0 && <ErrorNote message={issues.join(' · ')} />}
+      <Button disabled={busy} onClick={save}>{row ? 'Save changes' : 'Build test'}</Button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ an athlete's results on their client profile
+interface HistoryT {
+  client: { id: string; full_name: string };
+  profile: (Athlete & { squad_number?: number | null }) | null;
+  latest_profile: Partial<Record<DomainKey, number>>;
+  tests: { test_key: string; name: string; unit: string; domain: DomainKey; custom: boolean; latest: { text: string; date: string } | null; change: { text: string; direction: string } | null; rating: { status: string; target: string; basis: string } | null; points: { id: string; session_name: string; date: string; text: string; status: string; pain_flag: boolean; notes: string | null }[] }[];
+  sessions: { id: string; name: string; date: string; results: number }[];
+  reports: ReportRow[];
+}
+
+/** Every performance test result and report for one client, grouped by test. Used on the client profile and the athlete drawer. */
+export function ClientPerformancePanel({ customerId }: { customerId: string }) {
+  const d = useApi<HistoryT>(`/api/admin/performance/athletes/${customerId}`);
+  const [openTest, setOpenTest] = useState<string | null>(null);
+  if (d.error) return null;
+  const h = d.data;
+  return (
+    <Panel title="Performance testing" pad={false} actions={<a href="/admin/performance" className="text-sm font-semibold text-royal hover:underline">Open Performance Testing</a>}>
+      {!h ? <div className="p-4"><Loading /></div> : (
+        <div className="divide-y divide-line text-sm">
+          <div className="space-y-2 px-4 py-3">
+            {h.profile
+              ? <p>{[h.profile.team_name ?? 'No team', h.profile.sex === 'M' ? 'Male' : h.profile.sex === 'F' ? 'Female' : 'Sex not recorded', h.profile.position, h.profile.dominant_leg ? `${h.profile.dominant_leg} leg` : null, h.profile.status !== 'active' ? h.profile.status : null].filter(Boolean).join(' · ')}</p>
+              : <p className="text-muted">No testing profile yet. Add them as an athlete in Performance Testing to record sex and team (needed for age- and sex-matched norms).</p>}
+            {h.tests.length > 0 && <ProfileChips p={h.latest_profile} />}
+          </div>
+          {h.tests.length === 0 ? <p className="px-4 py-3 text-muted">No test results yet.</p> : (
+            <ul className="divide-y divide-line">
+              {h.tests.map((t) => (
+                <li key={t.test_key} className="px-4 py-2">
+                  <button type="button" className="flex w-full flex-wrap items-start justify-between gap-2 text-left" onClick={() => setOpenTest(openTest === t.test_key ? null : t.test_key)} aria-expanded={openTest === t.test_key}>
+                    <span className="min-w-0 flex-1">
+                      <b>{t.name}</b>{t.custom && <Badge tone="sky" className="ml-1">Your test</Badge>}
+                      <span className="block text-xs text-muted">{[t.change?.text ?? (t.points.length === 1 ? 'First test: baseline' : null), t.rating?.target].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <b>{t.latest?.text ?? '–'}</b>
+                      {t.rating && <Badge tone={STATUS_TONE[t.rating.status]}>{t.rating.status === 'work' ? 'work on' : t.rating.status}</Badge>}
+                      <span className="text-xs text-muted">{t.points.length} test{t.points.length === 1 ? '' : 's'} {openTest === t.test_key ? '▴' : '▾'}</span>
+                    </span>
+                  </button>
+                  {openTest === t.test_key && (
+                    <table className="mt-2 w-full text-xs">
+                      <tbody className="divide-y divide-line">
+                        {[...t.points].reverse().map((p) => (
+                          <tr key={p.id}><td className="py-1 pr-2">{fmtDate(p.date, false)}</td><td className="py-1 pr-2 text-muted">{p.session_name}</td><td className="py-1 pr-2 text-right font-semibold">{p.text}</td><td className="py-1">{p.status === 'invalid' && <Badge tone="amber">invalid</Badge>}{p.pain_flag && <Badge tone="red">pain</Badge>}{p.notes ? <span className="ml-1 text-muted">{p.notes}</span> : null}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {h.reports.length > 0 && (
+            <div className="px-4 py-3">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Reports</p>
+              <ul className="space-y-1">
+                {h.reports.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{r.session_date ? fmtDate(r.session_date, false) : ''} · {r.session_name} <ReportBadges r={r} /></span>
+                    {r.link && !r.link_expired ? <a href={r.link} target="_blank" rel="noopener" className="font-semibold text-royal hover:underline">Report ↗</a> : <span className="text-xs text-muted">Send a fresh link from the session</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Panel>
   );
 }
