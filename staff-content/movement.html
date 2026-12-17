@@ -89,7 +89,9 @@ details.tips li{margin-bottom:4px}
 .pres .reads{margin-top:6px}
 .pslot{padding:0;gap:0;overflow:hidden}
 .pshot{border:0;background:none;width:100%;padding:6px 6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:inherit;color:inherit}
-.pup{display:block;width:100%;padding:6px 0 8px;font-size:.78rem;font-weight:700;color:var(--royal);border-top:1px solid var(--line);cursor:pointer}
+.pups{display:flex;width:100%;border-top:1px solid var(--line)}
+.pup{display:block;flex:1;padding:8px 0 9px;font-size:.78rem;font-weight:700;color:var(--royal);cursor:pointer}.pup+.pup{border-left:1px solid var(--line)}
+.lvl.tap{text-decoration:underline;cursor:pointer}
 .linkbtn{border:0;background:none;color:var(--royal);font-weight:700;padding:0;cursor:pointer;text-decoration:underline}
 .ev .tag{display:inline-block;border-radius:999px;padding:2px 8px;font-size:.75rem;font-weight:700;background:var(--sky-soft);color:var(--royal);margin-left:4px}
 .ev .tag.ok{background:#e7f5ee;color:#14532d}.ev .tag.warn{background:#fff4dc;color:#7a4b00}
@@ -198,14 +200,14 @@ details.tips li{margin-bottom:4px}
   <div id="postureSet" class="hidden" style="margin-top:12px">
     <span class="lbl">Posture photos: all four views</span>
     <div class="pgrid">
-      <div class="pslot" id="ps-front"><button type="button" class="pshot" data-shot="front"><span class="pimg">📷</span><b>Front</b><small>facing the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="front"></label></div>
-      <div class="pslot" id="ps-back"><button type="button" class="pshot" data-shot="back"><span class="pimg">📷</span><b>Back</b><small>back to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="back"></label></div>
-      <div class="pslot" id="ps-left"><button type="button" class="pshot" data-shot="left"><span class="pimg">📷</span><b>Side: left</b><small>left side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="left"></label></div>
-      <div class="pslot" id="ps-right"><button type="button" class="pshot" data-shot="right"><span class="pimg">📷</span><b>Side: right</b><small>right side to the camera</small></button><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="right"></label></div>
+      <div class="pslot" id="ps-front"><button type="button" class="pshot" data-shot="front"><span class="pimg">📷</span><b>Front</b><small>facing the camera</small></button><span class="pups"><label class="pup">Camera<input type="file" accept="image/*" capture="environment" class="hidden" data-pv="front"></label><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="front"></label></span></div>
+      <div class="pslot" id="ps-back"><button type="button" class="pshot" data-shot="back"><span class="pimg">📷</span><b>Back</b><small>back to the camera</small></button><span class="pups"><label class="pup">Camera<input type="file" accept="image/*" capture="environment" class="hidden" data-pv="back"></label><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="back"></label></span></div>
+      <div class="pslot" id="ps-left"><button type="button" class="pshot" data-shot="left"><span class="pimg">📷</span><b>Side: left</b><small>left side to the camera</small></button><span class="pups"><label class="pup">Camera<input type="file" accept="image/*" capture="environment" class="hidden" data-pv="left"></label><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="left"></label></span></div>
+      <div class="pslot" id="ps-right"><button type="button" class="pshot" data-shot="right"><span class="pimg">📷</span><b>Side: right</b><small>right side to the camera</small></button><span class="pups"><label class="pup">Camera<input type="file" accept="image/*" capture="environment" class="hidden" data-pv="right"></label><label class="pup">Upload<input type="file" accept="image/*" class="hidden" data-pv="right"></label></span></div>
     </div>
     <button type="button" class="btn small" id="camAll" style="width:100%;margin-top:10px">📷 Take the posture photos</button>
     <p class="err hidden" id="camErr"></p>
-    <p class="note" style="margin:8px 0 0">Tap a photo to take it in the app (back camera), or Upload one you already have. Phone upright and level at waist height, phone upright and level at waist height, 2–3 m away, whole body in frame. Relaxed normal stance, feet hip-width, arms by the sides, eyes ahead. Fitted clothing, hair off the neck, plain background.</p>
+    <p class="note" style="margin:8px 0 0">Tap a photo to take it in the app (back camera, with a level and framing guide). <b>Camera</b> takes it with the phone’s own camera app instead; <b>Upload</b> uses one you already have. Phone upright and level at waist height, 2–3 m away, whole body in frame. Relaxed normal stance, feet hip-width, arms by the sides, eyes ahead. Fitted clothing, hair off the neck, plain background.</p>
     <span class="lbl" style="margin-top:14px">Height and growth (measured)</span>
     <div class="grid2">
       <div><label class="lbl" for="hStand">Standing height, cm</label><input id="hStand" class="field" type="number" inputmode="decimal" min="60" max="250" step="0.1" placeholder="e.g. 162.4"></div>
@@ -377,7 +379,10 @@ function gate() { const ok = consent.checked; ['recBtn', 'pickBtn'].forEach((id)
 const photos = { front: null, back: null, left: null, right: null };
 function setPhoto(v, blob) { photos[v] = blob; const slot = $('ps-' + v); slot.classList.add('has'); slot.querySelector('.pimg').style.backgroundImage = `url(${URL.createObjectURL(blob)})`; gate(); }
 function clearPhotos() { for (const v of Object.keys(photos)) { photos[v] = null; const slot = $('ps-' + v); slot.classList.remove('has'); slot.querySelector('.pimg').style.backgroundImage = ''; } }
-document.querySelectorAll('[data-pv]').forEach((inp) => inp.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) setPhoto(inp.dataset.pv, f); }));
+document.querySelectorAll('[data-pv]').forEach((inp) => {
+  inp.addEventListener('click', (e) => { if (!consent.checked) { e.preventDefault(); camErr('Tick the consent box in the session first.'); } else camErr(''); });
+  inp.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) setPhoto(inp.dataset.pv, f); });
+});
 document.querySelectorAll('[data-shot]').forEach((b) => b.addEventListener('click', () => openCamera(b.dataset.shot)));
 $('camAll').addEventListener('click', () => openCamera(CAM_ORDER.find((v) => !photos[v]) || 'front'));
 ['hStand', 'hSit'].forEach((id) => $(id).addEventListener('input', gate));
@@ -396,15 +401,34 @@ async function openCamera(v) {
   camErr('');
   if (!consent.checked) { camErr('Tick the consent box in the session first.'); return; }
   camView = v;
-  // Motion permission (iOS) has to be asked straight from the tap, before anything else waits.
-  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch (e) {}
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camErr('This browser can’t open the camera in the page. Use Upload under each photo instead.'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camErr('This browser can’t open the camera in the page. Use Camera under each photo to take it with the phone’s camera app.'); return; }
   try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false }); }
-  catch (e) { camErr(e && e.name === 'NotAllowedError' ? 'Camera access was blocked. Allow the camera for asparc.com.au in your browser settings, or use Upload under each photo.' : 'Couldn’t open the camera. Use Upload under each photo instead.'); return; }
-  const cv = $('camVid'); cv.srcObject = camStream; try { await cv.play(); } catch (e) {}
+  catch (e) { camErr(e && e.name === 'NotAllowedError' ? 'Camera access was blocked. Allow the camera for this site in your browser settings, or use Camera under each photo.' : 'Couldn’t open the camera in the page. Use Camera under each photo to take it with the phone’s camera app.'); return; }
+  // Show the camera screen before playing: iPhones won't start a video that isn't on screen.
   $('cam').classList.remove('hidden'); document.body.style.overflow = 'hidden';
-  window.addEventListener('devicemotion', onMotion); camUi(); requestAnimationFrame(drawGuide);
+  const cv = $('camVid'); cv.muted = true; cv.setAttribute('playsinline', ''); cv.srcObject = camStream;
+  camUi(); requestAnimationFrame(drawGuide);
+  window.addEventListener('devicemotion', onMotion);
+  if (!(await videoReady(cv, 5000))) { closeCamera(); camErr('The in-app camera didn’t start on this phone. Use Camera under each photo to take it with the phone’s camera app.'); }
 }
+/** Starts the preview and waits until it has real frames (videoWidth > 0). */
+async function videoReady(cv, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (cv.paused) { try { await cv.play(); } catch (e) {} }
+    if (cv.videoWidth > 0 && cv.readyState >= 2) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
+/** iPhones only give the motion sensor (for the level) after a tap on something, so the level asks when tapped. */
+const needsMotionTap = () => !!(window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function');
+let motionAsked = false;
+$('camLevel').addEventListener('click', () => {
+  if (tilt || !needsMotionTap() || motionAsked) return;
+  motionAsked = true;
+  DeviceMotionEvent.requestPermission().then((r) => { if (r !== 'granted') { motionAsked = false; } }).catch(() => { motionAsked = false; });
+});
 function closeCamera() {
   if (camStream) camStream.getTracks().forEach((t) => t.stop()); camStream = null; $('camVid').srcObject = null;
   window.removeEventListener('devicemotion', onMotion); tilt = null;
@@ -431,6 +455,7 @@ function drawGuide() {
   x.fillText('top of head', rx + rw / 2, ry + rh * .08 - 6); x.fillText('feet', rx + rw / 2, ry + rh * .92 + 16);
   const L = $('camLevel');
   if (tilt) { const ok = Math.abs(tilt.side) < 2.5 && Math.abs(tilt.fwd) < 4; L.className = 'lvl ' + (ok ? 'ok' : 'off'); L.textContent = ok ? '● Phone level' : `Tilt the phone: ${Math.abs(tilt.side) >= 2.5 ? `${Math.round(Math.abs(tilt.side))}° sideways` : ''}${Math.abs(tilt.side) >= 2.5 && Math.abs(tilt.fwd) >= 4 ? ', ' : ''}${Math.abs(tilt.fwd) >= 4 ? `${Math.round(Math.abs(tilt.fwd))}° ${tilt.fwd > 0 ? 'back' : 'forward'}` : ''}`; }
+  else if (needsMotionTap() && !motionAsked) { L.className = 'lvl tap'; L.textContent = 'Tap here to turn on the level'; }
   else { L.className = 'lvl'; L.textContent = 'Keep the phone upright and level'; }
   requestAnimationFrame(drawGuide);
 }
@@ -442,10 +467,12 @@ async function shoot() {
   camBusy = true;
   try {
     if (camTimerOn) { const n = $('camCount'); n.classList.remove('hidden'); for (let k = 3; k > 0; k--) { n.textContent = k; await new Promise((r) => setTimeout(r, 1000)); } n.classList.add('hidden'); }
-    const v = $('camVid'); if (!v.videoWidth) return;
+    const v = $('camVid');
+    if (!v.videoWidth && !(await videoReady(v, 2000))) { const L = $('camLevel'); L.className = 'lvl off'; L.textContent = 'The camera isn’t showing a picture yet. Close it and use Camera under the photo instead.'; return; }
     const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
     const fl = $('camFlash'); fl.classList.add('go'); requestAnimationFrame(() => requestAnimationFrame(() => fl.classList.remove('go')));
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92));
+    if (!blob) { const L = $('camLevel'); L.className = 'lvl off'; L.textContent = 'That photo couldn’t be saved. Try again, or use Camera under the photo.'; return; }
     setPhoto(camView, blob);
     const i = CAM_ORDER.indexOf(camView), next = [...CAM_ORDER.slice(i + 1), ...CAM_ORDER.slice(0, i)].find((x) => !photos[x]);
     if (next) { camView = next; camUi(); } else closeCamera();
