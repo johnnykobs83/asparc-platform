@@ -78,6 +78,11 @@ Staff can add any test they run. A built test then appears everywhere a built-in
    - **Try a result** previews how a value is rated for a given age and sex.
 5. **Program exercises**, suggested when the test needs work.
 
+**Duplicate** (on any test in the list, or in its protocol view) opens the builder pre-filled from the original under "(copy)". You rename it, change what's different and build it as a new test; the original isn't touched. For example, copy the countermovement jump, rename it "Single-leg countermovement jump", tick left and right sides, edit the procedure and the range, and build it.
+- Copying one of your own tests copies its benchmarks too, with a prompt to check they still apply.
+- Copying a built-in test copies its protocol, range, noise, sides and program exercises, but not its published norms: those only apply to the exact test and population they were measured on.
+- RAST and the squat load–velocity profile can't be copied, because their values come from special calculators.
+
 Once results use a test, its unit, direction and left/right setting are locked, so earlier results aren't misread. Name, protocol, benchmarks and the other settings can still change. A test with results can't be deleted. Archive it instead: it's hidden from new sessions, and its results stay readable. Deleting is owner-only and is only possible before any results exist. Built tests are stored in `perf_custom_tests` (migration `20261218000023`), and results use the test's key (`x_…`, plus `_left` / `_right`).
 
 ## Picking clients to test
