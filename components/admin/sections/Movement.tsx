@@ -68,7 +68,7 @@ export function ReportStatus({ r }: { r: Report | Detail['report'] }) {
   );
 }
 
-const testList = (r: Report) => (
+export const testList = (r: Report) => (
   <span className="flex flex-wrap gap-1">
     {r.tests.length ? r.tests.map((t) => <span key={t.id} className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-0.5 text-xs"><b className="font-semibold">{t.name}</b><TestRating t={t} /></span>) : <span className="text-xs text-muted">No tests yet</span>}
   </span>
@@ -293,13 +293,13 @@ export function ReportDetail({ id, canDelete, onChanged, onDeleted, onError }: {
 }
 
 /** For the client profile drawer: that client's movement reports. */
-export function ClientMovementPanel({ customerId }: { customerId: string }) {
-  const data = useApi<{ reports: Report[] }>(`/api/admin/movement?customer_id=${customerId}`);
-  if (data.error) return null;
-  const rows = data.data?.reports ?? [];
+export function ClientMovementPanel({ customerId, reports }: { customerId: string; reports?: Report[] }) {
+  const data = useApi<{ reports: Report[] }>(reports ? null : `/api/admin/movement?customer_id=${customerId}`);
+  if (!reports && data.error) return null;
+  const rows = reports ?? data.data?.reports ?? [];
   return (
-    <Panel title="Movement analysis" pad={false} actions={<a href={`${TOOL}?client=${customerId}`} className="text-sm font-semibold text-royal hover:underline">New testing session</a>}>
-      {data.loading && !data.data ? (
+    <Panel title="Movement analysis" pad={false} actions={<a href={`${TOOL}?client=${customerId}`} className="text-sm font-semibold text-royal hover:underline">New movement analysis</a>}>
+      {!reports && data.loading && !data.data ? (
         <div className="p-4"><Loading /></div>
       ) : rows.length === 0 ? (
         <p className="p-4 text-sm text-muted">No movement reports yet.</p>

@@ -120,6 +120,40 @@ export async function updateAthlete(customerId: string, raw: unknown) {
   return (await rows([(await db().update('perf_athletes', a.id, v))!]))[0];
 }
 
+/**
+ * Clients to pick for testing: search by name, email, mobile, sport or club (empty = most
+ * recently added). Says whether each already has a testing profile.
+ */
+export async function searchClients(q: string | null, limit = 20) {
+  const repo = db();
+  const [customers, profiles, teams] = await Promise.all([
+    repo.list('customers', { orderBy: 'created_at', ascending: false, limit: 5000 }),
+    repo.list('perf_athletes', { limit: 5000 }),
+    repo.list('perf_teams', { limit: 500 }),
+  ]);
+  const prof = new Map(profiles.map((p) => [p.customer_id, p]));
+  const teamName = new Map(teams.map((t) => [t.id, t.name]));
+  const term = q?.trim().toLowerCase() ?? '';
+  const digits = term.replace(/\D/g, '');
+  const today = melbourneDate();
+  return customers
+    .filter((c) => !term || [c.full_name, c.email, c.sport, c.club].some((x) => (x ?? '').toLowerCase().includes(term)) || (digits.length >= 3 && (c.phone ?? '').replace(/\D/g, '').includes(digits)))
+    .slice(0, Math.min(Math.max(limit, 1), 50))
+    .map((c) => {
+      const p = prof.get(c.id);
+      return { id: c.id, full_name: c.full_name, email: c.email, phone: c.phone ?? null, date_of_birth: c.date_of_birth ?? null, age: ageOn(c.date_of_birth, today), sport: c.sport ?? null, athlete: p ? { sex: p.sex, team_name: p.team_id ? teamName.get(p.team_id) ?? null : null, status: p.status } : null };
+    });
+}
+
+/** Every client tested gets a testing profile, so they show under Athletes and on the squad view. */
+async function ensureProfiles(customerIds: string[]) {
+  const repo = db();
+  for (const id of customerIds) {
+    if (!(await repo.get('customers', id))) throw new HttpError(404, 'One of the clients was not found');
+    if (!(await repo.findOne('perf_athletes', { customer_id: id }))) await repo.insert('perf_athletes', { customer_id: id } as Partial<PerfAthlete> as PerfAthlete);
+  }
+}
+
 // ------------------------------------------------------------------ sessions and results
 const isDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-18');
 const TestKeys = z.array(z.string().min(2).max(40)).max(60);
@@ -155,9 +189,10 @@ export async function createSession(raw: unknown, session: Session) {
   let athletes = v.athlete_ids;
   if (v.team_id) {
     if (!(await repo.get('perf_teams', v.team_id))) throw new HttpError(404, 'Team not found');
-    if (!athletes.length) athletes = (await repo.list('perf_athletes', { eq: { team_id: v.team_id }, limit: 500 })).filter((a) => a.status !== 'inactive').map((a) => a.customer_id);
+    // The team's active athletes, plus any other clients picked for this session.
+    athletes = [...(await repo.list('perf_athletes', { eq: { team_id: v.team_id }, limit: 500 })).filter((a) => a.status !== 'inactive').map((a) => a.customer_id), ...athletes];
   }
-  for (const id of athletes) if (!(await repo.get('customers', id))) throw new HttpError(404, 'One of the athletes was not found');
+  await ensureProfiles([...new Set(athletes)]);
   return repo.insert('perf_sessions', { ...v, athlete_ids: [...new Set(athletes)], status: v.status ?? 'draft', created_by: session.email });
 }
 
@@ -171,7 +206,10 @@ export async function updateSession(id: string, raw: unknown) {
   const v = SessionInput.partial().strict().parse(raw);
   await getSession(id);
   await checkTests(v.tests);
-  if (v.athlete_ids) for (const a of v.athlete_ids) if (!(await db().get('customers', a))) throw new HttpError(404, 'One of the athletes was not found');
+  if (v.athlete_ids) {
+    v.athlete_ids = [...new Set(v.athlete_ids)];
+    await ensureProfiles(v.athlete_ids);
+  }
   return (await db().update('perf_sessions', id, v))!;
 }
 

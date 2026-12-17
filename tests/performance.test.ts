@@ -19,6 +19,9 @@ import { POST as joinPOST } from '../app/api/performance/join/route';
 import { GET as testsGET, POST as testsPOST } from '../app/api/admin/performance/tests/route';
 import { DELETE as testDELETE, PATCH as testPATCH } from '../app/api/admin/performance/tests/[id]/route';
 import { GET as historyGET } from '../app/api/admin/performance/athletes/[customerId]/route';
+import { GET as clientsGET } from '../app/api/admin/performance/clients/route';
+import { PATCH as sessionPATCH } from '../app/api/admin/performance/sessions/[id]/route';
+import { createClient } from '../lib/clients/service';
 import { EXERCISES, REFS, TESTS, type PercentileNorm } from '../lib/performance/catalog';
 import { ageOn, evaluate, loadVelocity, progress, rast } from '../lib/performance/evaluate';
 import { TEST } from '../lib/performance/catalog';
@@ -369,5 +372,40 @@ describe('performance testing: tests staff build, and results on the client prof
     assert.deepEqual(h.tests[0].points.map((p) => p.date), ['2026-08-01', '2026-12-01']);
     assert.equal(h.tests[0].change.direction, 'better');
     assert.equal((await historyGET(req('/x'), tk2(ath.customer_id))).status, 401);
+  });
+});
+
+describe('performance testing: picking current clients', () => {
+  beforeEach(() => freshDb(RESEND));
+
+  it('finds any client and gives everyone tested a testing profile, so results land on their profile', async () => {
+    const cookie = await adminCookie('staff');
+    const a = await createClient({ full_name: 'Jordan Client', email: 'jordan@example.com', phone: '0412 345 678', date_of_birth: '2000-05-05' });
+    const b = await createClient({ full_name: 'Riley Client', email: 'riley@example.com' });
+    const c = await createClient({ full_name: 'Casey Member', email: 'casey@example.com' });
+    const search = async (q: string) => ((await (await clientsGET(req(`/x?q=${encodeURIComponent(q)}`, { cookie }))).json()) as { clients: { id: string; full_name: string; athlete: unknown }[] }).clients;
+    assert.deepEqual((await search('jordan')).map((x) => x.full_name), ['Jordan Client']);
+    assert.deepEqual((await search('345 678')).map((x) => x.full_name), ['Jordan Client'], 'mobile search ignores spaces');
+    assert.equal((await search('')).length, 3, 'empty search lists recent clients');
+    assert.equal((await search('riley'))[0].athlete, null, 'not an athlete yet');
+    assert.equal((await clientsGET(req('/x'))).status, 401);
+
+    // A team session picks up the team plus any other clients picked.
+    const team = ((await (await teamPOST(req('/x', { cookie, body: { name: 'Seniors' } }))).json()) as { team: { id: string } }).team;
+    await athletePOST(req('/x', { cookie, body: { customer_id: c.id, team_id: team.id, sex: 'F' } }));
+    const s = ((await (await sessionPOST(req('/x', { cookie, body: { name: 'Mixed day', team_id: team.id, date: '2026-12-18', athlete_ids: [a.id], tests: ['sprint_10m'] } }))).json()) as { session: { id: string; athlete_ids: string[] } }).session;
+    assert.deepEqual(new Set(s.athlete_ids), new Set([c.id, a.id]));
+    assert.ok(await db().findOne('perf_athletes', { customer_id: a.id }), 'a testing profile was created');
+    assert.equal((await search('jordan'))[0].athlete !== null, true);
+
+    // Adding a client to an existing session does the same.
+    await sessionPATCH(req('/x', { method: 'PATCH', cookie, body: { athlete_ids: [...s.athlete_ids, b.id] } }), ctx(s.id));
+    assert.ok(await db().findOne('perf_athletes', { customer_id: b.id }));
+    await resultsPOST(req('/x', { cookie, body: { results: [{ customer_id: b.id, test_key: 'sprint_10m', value: 1.9 }] } }), ctx(s.id));
+    const h = (await (await historyGET(req('/x', { cookie }), { params: Promise.resolve({ customerId: b.id }) })).json()) as { profile: { sex: string | null } | null; tests: { test_key: string }[]; sessions: { name: string }[] };
+    assert.equal(h.tests[0].test_key, 'sprint_10m');
+    assert.equal(h.sessions[0].name, 'Mixed day');
+    assert.equal(h.profile!.sex, null);
+    assert.equal((await sessionPOST(req('/x', { cookie, body: { name: 'Ghost', date: '2026-12-18', athlete_ids: ['00000000-0000-4000-8000-000000000000'], tests: [] } }))).status, 404);
   });
 });

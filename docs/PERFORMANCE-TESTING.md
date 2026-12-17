@@ -80,11 +80,24 @@ Staff can add any test they run. A built test then appears everywhere a built-in
 
 Once results use a test, its unit, direction and left/right setting are locked, so earlier results aren't misread. Name, protocol, benchmarks and the other settings can still change. A test with results can't be deleted. Archive it instead: it's hidden from new sessions, and its results stay readable. Deleting is owner-only and is only possible before any results exist. Built tests are stored in `perf_custom_tests` (migration `20261218000023`), and results use the test's key (`x_…`, plus `_left` / `_right`).
 
+## Picking clients to test
+
+New testing session → **Clients to test** searches the whole client database by name, email, mobile, sport or club. With an empty search it lists the most recent clients. A team session includes the team's active athletes plus any other clients picked. Clients can also be added to an open session the same way. Anyone tested is given a testing profile automatically, so they appear under Athletes & teams and on the squad view, and their results land on their client profile. A missing sex can be set straight from the results grid. Opening **Start a testing session** from a client's profile starts a new session with that client already picked (`/admin/performance?test_client=<id>`).
+
 ## Results on the client profile
 
-Every result is stored against the client (`perf_results.customer_id`). Admin → Clients → a client → **Performance testing** shows:
+The client profile (Admin → Clients → a client) is organised into tabs:
 
-- their testing profile;
+- **Overview**: details, a performance snapshot (latest domain scores, strengths, priorities, last tested), a movement analysis snapshot, health-form status, next visit and the latest note.
+- **Testing results**
+- **Movement analysis**
+- **Bookings & payments**
+- **Health form**
+- **Notes**
+
+Every result is stored against the client (`perf_results.customer_id`). The **Testing results** tab shows:
+
+- their testing profile (sex, team, position, kicking leg, status), editable there;
 - domain scores from their latest results;
 - every test with its latest value, rating, and change since the previous result (judged against the test's noise);
 - the full dated history per test, including invalid and pain-flagged trials;

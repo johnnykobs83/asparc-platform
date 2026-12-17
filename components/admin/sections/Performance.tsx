@@ -5,7 +5,7 @@ import type { PerfCustomTest } from '@/lib/db/types';
 import { DOMAINS, EXERCISES, REFS, type DomainKey, type TestDef } from '@/lib/performance/catalog';
 import { buildCatalog, CustomTestInput, type Catalog, type NormIn } from '@/lib/performance/custom-defs';
 import { normFor, rateCut, ratePercentile } from '@/lib/performance/evaluate';
-import { api, ApiError, fmtDate, fmtMoney, useApi } from '../api';
+import { api, ApiError, fmtDate, fmtMoney, getParam, setParam, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, useToast, type Column } from '../ui';
 
 // ------------------------------------------------------------------ shapes from the API
@@ -31,7 +31,7 @@ const emailToast = (status: string, to: string | null) =>
   ({ sent: `Emailed to ${to}`, no_email: 'Not emailed: no email on the client’s profile', not_configured: 'Not emailed: email isn’t set up on the website', failed: 'The email failed to send. Copy the link and send it yourself.' } as Record<string, string>)[status] ?? 'Done';
 const DOMAIN_NAME = Object.fromEntries(DOMAINS.map((d) => [d.key, d.name])) as Record<DomainKey, string>;
 
-function ProfileChips({ p }: { p: Partial<Record<DomainKey, number>> | undefined }) {
+export function ProfileChips({ p }: { p: Partial<Record<DomainKey, number>> | undefined }) {
   const ks = DOMAINS.filter((d) => typeof p?.[d.key] === 'number');
   if (!ks.length) return <span className="text-xs text-muted">Not rated yet</span>;
   return (
@@ -58,7 +58,17 @@ export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
   const [tab, setTab] = useState<Tab>('squad');
   const [openSession, setOpenSession] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [prefill, setPrefill] = useState<PickClient | null>(null);
   const { toast, toastNode } = useToast();
+  // Opened from a client profile ("Start a testing session"): new session with that client picked.
+  useEffect(() => {
+    const id = getParam('test_client');
+    if (!id) return;
+    setParam('test_client', null);
+    api<{ client: { id: string; full_name: string; email: string | null } }>(`/api/admin/performance/athletes/${id}`)
+      .then((h) => { setPrefill({ id: h.client.id, full_name: h.client.full_name, email: h.client.email, phone: null, age: null, sport: null, athlete: null }); setTab('sessions'); setCreating(true); })
+      .catch(() => undefined);
+  }, []);
   const teams = data.data?.teams ?? [], athletes = data.data?.athletes ?? [], sessions = data.data?.sessions ?? [];
   const notReady = data.error && /perf_|PGRST205|does not exist/i.test(data.error);
 
@@ -82,14 +92,14 @@ export function PerformanceSection({ can }: { can: (p: string) => boolean }) {
       ) : data.error ? <ErrorNote message={data.error} /> : (
         <>
           {tab === 'squad' && <SquadTab teams={teams} />}
-          {tab === 'sessions' && <SessionsTab sessions={sessions} teams={teams} athletes={athletes} creating={creating} setCreating={setCreating} onOpen={setOpenSession} onCreated={async (id) => { await data.reload(); setOpenSession(id); toast('Session created: enter results'); }} onError={(m) => toast(m, 'err')} />}
+          {tab === 'sessions' && <SessionsTab sessions={sessions} teams={teams} prefill={prefill} creating={creating} setCreating={setCreating} onOpen={setOpenSession} onCreated={async (id) => { await data.reload(); setOpenSession(id); toast('Session created: enter results'); }} onError={(m) => toast(m, 'err')} />}
           {tab === 'athletes' && <AthletesTab teams={teams} athletes={athletes} canDelete={can('data:delete')} onChanged={async (m) => { toast(m); await data.reload(); }} onError={(m) => toast(m, 'err')} />}
           {tab === 'library' && <LibraryTab custom={custom} canDelete={can('data:delete')} onChanged={async (m) => { toast(m); await data.reload(); }} onError={(m) => toast(m, 'err')} />}
         </>
       )}
 
       <Drawer wide open={!!openSession} onClose={() => { setOpenSession(null); void data.reload(); }} title={sessions.find((s) => s.id === openSession)?.name ?? 'Testing session'}>
-        {openSession && <SessionDetail id={openSession} athletes={athletes} canDelete={can('data:delete')} onToast={toast} onDeleted={async () => { setOpenSession(null); toast('Session deleted'); await data.reload(); }} />}
+        {openSession && <SessionDetail id={openSession} canDelete={can('data:delete')} onToast={toast} onDeleted={async () => { setOpenSession(null); toast('Session deleted'); await data.reload(); }} />}
       </Drawer>
     </div>
     </CatCtx.Provider>
@@ -162,15 +172,59 @@ function TestPicker({ value, onChange }: { value: string[]; onChange: (v: string
   );
 }
 
+// ------------------------------------------------------------------ pick from the client database
+interface PickClient { id: string; full_name: string; email: string | null; phone: string | null; age: number | null; sport: string | null; athlete: { sex: 'M' | 'F' | null; team_name: string | null; status: string } | null }
+
+/** Search all current clients (name, email or mobile) and pick one. Empty search lists the most recent. */
+function ClientSearch({ onPick, exclude = [], placeholder = 'Search clients by name, email, mobile or sport' }: { onPick: (c: PickClient) => void; exclude?: string[]; placeholder?: string }) {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<PickClient[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setLoading(true);
+    const t = setTimeout(() => {
+      api<{ clients: PickClient[] }>(`/api/admin/performance/clients?limit=12${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`)
+        .then((r) => { if (live) setList(r.clients); })
+        .catch(() => { if (live) setList([]); })
+        .finally(() => { if (live) setLoading(false); });
+    }, q ? 200 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, open]);
+  const shown = list.filter((c) => !exclude.includes(c.id));
+  return (
+    <div className="relative">
+      <input className="field" role="combobox" aria-expanded={open} aria-label="Search clients" placeholder={placeholder} value={q} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
+      {open && (
+        <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-line bg-white text-sm shadow-lg" role="listbox">
+          {!q && <li className="px-3 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Recent clients</li>}
+          {loading && !shown.length ? <li className="px-3 py-2 text-muted">Searching…</li> : shown.length === 0 ? <li className="px-3 py-2 text-muted">{q ? 'No clients match. Add new clients under Athletes & teams or Clients.' : 'No clients yet.'}</li> : shown.map((c) => (
+            <li key={c.id}>
+              <button type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-mist" onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(c); setQ(''); }}>
+                <span><b>{c.full_name}</b><span className="block text-xs text-muted">{[c.age != null ? `${c.age} y` : null, c.sport, c.email ?? c.phone].filter(Boolean).join(' · ')}</span></span>
+                {c.athlete ? <Badge tone="blue">{c.athlete.team_name ?? 'Athlete'}</Badge> : <Badge>Client</Badge>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const PRESETS: [string, string[]][] = [
   ['Junior football battery', ['height_cm', 'sitting_height_cm', 'body_mass_kg', 'sprint_10m', 'sprint_30m', 'broad_jump', 'sl_broad_jump_left', 'sl_broad_jump_right', 'shuttle_20m', 'knee_to_wall_left', 'knee_to_wall_right', 'sit_and_reach']],
   ['Senior football battery', ['body_mass_kg', 'sprint_10m', 'sprint_40m', 'max_velocity', 'broad_jump', 'sl_broad_jump_left', 'sl_broad_jump_right', 't_test', 'yoyo_ir1', 'knee_to_wall_left', 'knee_to_wall_right', 'hip_ir_left', 'hip_ir_right', 'hip_er_left', 'hip_er_right', 'squat_lv']],
   ['Mobility screen', ['knee_to_wall_left', 'knee_to_wall_right', 'hip_ir_left', 'hip_ir_right', 'hip_er_left', 'hip_er_right', 'hip_abd_left', 'hip_abd_right', 'sit_and_reach']],
 ];
 
-function SessionsTab({ sessions, teams, athletes, creating, setCreating, onOpen, onCreated, onError }: { sessions: SessionRow[]; teams: Team[]; athletes: Athlete[]; creating: boolean; setCreating: (v: boolean) => void; onOpen: (id: string) => void; onCreated: (id: string) => Promise<void>; onError: (m: string) => void }) {
+function SessionsTab({ sessions, teams, creating, setCreating, prefill, onOpen, onCreated, onError }: { sessions: SessionRow[]; teams: Team[]; creating: boolean; setCreating: (v: boolean) => void; prefill: PickClient | null; onOpen: (id: string) => void; onCreated: (id: string) => Promise<void>; onError: (m: string) => void }) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' });
-  const [f, setF] = useState({ name: '', date: today, team_id: '', location: '', surface: '', tester: '', tests: PRESETS[0][1], athlete_ids: [] as string[] });
+  const [f, setF] = useState({ name: '', date: today, team_id: '', location: '', surface: '', tester: '', tests: PRESETS[0][1] });
+  const [picked, setPicked] = useState<PickClient[]>([]);
+  useEffect(() => { if (prefill) setPicked((p) => (p.some((x) => x.id === prefill.id) ? p : [...p, prefill])); }, [prefill]);
   const [busy, setBusy] = useState(false);
   const cols: Column<SessionRow>[] = [
     { key: 'date', header: 'Date', render: (s) => fmtDate(s.date, false), sortValue: (s) => s.date },
@@ -182,9 +236,10 @@ function SessionsTab({ sessions, teams, athletes, creating, setCreating, onOpen,
   async function create() {
     setBusy(true);
     try {
-      const r = await api<{ session: { id: string } }>('/api/admin/performance/sessions', { body: { ...f, team_id: f.team_id || null, location: f.location || null, surface: f.surface || null, tester: f.tester || null, athlete_ids: f.team_id ? [] : f.athlete_ids } });
+      const r = await api<{ session: { id: string } }>('/api/admin/performance/sessions', { body: { ...f, team_id: f.team_id || null, location: f.location || null, surface: f.surface || null, tester: f.tester || null, athlete_ids: picked.map((c) => c.id) } });
       setCreating(false);
-      setF((x) => ({ ...x, name: '', athlete_ids: [] }));
+      setF((x) => ({ ...x, name: '' }));
+      setPicked([]);
       await onCreated(r.session.id);
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -197,29 +252,31 @@ function SessionsTab({ sessions, teams, athletes, creating, setCreating, onOpen,
             <div><label className="field-label" htmlFor="ps-date">Date</label><input id="ps-date" type="date" className="field" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
             <div><label className="field-label" htmlFor="ps-team">Team</label>
               <select id="ps-team" className="field" value={f.team_id} onChange={(e) => setF({ ...f, team_id: e.target.value })}>
-                <option value="">Individual athletes (choose below)</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.athletes})</option>)}
+                <option value="">No team: pick clients below</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.athletes})</option>)}
               </select>
             </div>
             <div><label className="field-label" htmlFor="ps-loc">Location and surface</label><div className="flex gap-2"><input id="ps-loc" className="field" placeholder="Location" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /><input className="field" placeholder="Surface" aria-label="Surface" value={f.surface} onChange={(e) => setF({ ...f, surface: e.target.value })} /></div></div>
           </div>
-          {!f.team_id && (
-            <div className="mt-4">
-              <p className="field-label">Athletes</p>
-              {athletes.length === 0 ? <p className="text-sm text-muted">Add athletes under Athletes &amp; teams first.</p> : (
-                <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
-                  {athletes.filter((a) => a.status !== 'inactive').map((a) => {
-                    const on = f.athlete_ids.includes(a.customer_id);
-                    return <button key={a.customer_id} type="button" onClick={() => setF({ ...f, athlete_ids: on ? f.athlete_ids.filter((x) => x !== a.customer_id) : [...f.athlete_ids, a.customer_id] })} className={`rounded-full px-3 py-1 text-sm ring-1 ${on ? 'bg-royal text-white ring-royal' : 'bg-white ring-line'}`}>{a.full_name}</button>;
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="mt-4 space-y-2">
+            <p className="field-label !mb-0">{f.team_id ? 'Add other clients (optional)' : 'Clients to test'}</p>
+            <ClientSearch exclude={picked.map((c) => c.id)} onPick={(c) => setPicked([...picked, c])} />
+            {picked.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {picked.map((c) => (
+                  <span key={c.id} className="inline-flex items-center gap-1 rounded-full bg-royal px-3 py-1 text-sm text-white">
+                    {c.full_name}
+                    <button type="button" aria-label={`Remove ${c.full_name}`} className="ml-1 opacity-80 hover:opacity-100" onClick={() => setPicked(picked.filter((x) => x.id !== c.id))}>×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted">Pick from your current clients. Anyone tested gets a testing profile, so their results go straight onto their client profile.{f.team_id ? ' The team’s active athletes are included automatically.' : ''}</p>
+          </div>
           <div className="mt-4 space-y-2">
             <div className="flex flex-wrap items-center gap-2"><span className="field-label !mb-0">Tests</span>{PRESETS.map(([n, t]) => <Button key={n} size="sm" variant="secondary" onClick={() => setF({ ...f, tests: t })}>{n}</Button>)}</div>
             <TestPicker value={f.tests} onChange={(tests) => setF({ ...f, tests })} />
           </div>
-          <div className="mt-4"><Button disabled={busy || f.name.trim().length < 2 || (!f.team_id && !f.athlete_ids.length) || !f.tests.length} onClick={create}>Create and enter results</Button></div>
+          <div className="mt-4"><Button disabled={busy || f.name.trim().length < 2 || (!f.team_id && !picked.length) || !f.tests.length} onClick={create}>Create and enter results</Button></div>
         </Panel>
       )}
       <Panel title="Testing sessions" pad={false}>
@@ -252,14 +309,13 @@ const cellText = (t: TestDef, r: Result | undefined) => {
   return String(r.value);
 };
 
-function SessionDetail({ id, athletes: allAthletes, canDelete, onToast, onDeleted }: { id: string; athletes: Athlete[]; canDelete: boolean; onToast: (m: string, tone?: 'ok' | 'err') => void; onDeleted: () => Promise<void> }) {
+function SessionDetail({ id, canDelete, onToast, onDeleted }: { id: string; canDelete: boolean; onToast: (m: string, tone?: 'ok' | 'err') => void; onDeleted: () => Promise<void> }) {
   const d = useApi<{ session: SessionRow & { surface: string | null; tester: string | null; notes: string | null }; athletes: Athlete[]; results: Result[]; reports: ReportRow[] }>(`/api/admin/performance/sessions/${id}`);
   const [cells, setCells] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [editTests, setEditTests] = useState(false);
   const [openReport, setOpenReport] = useState<string | null>(null);
-  const [addAthlete, setAddAthlete] = useState('');
   const { test: TEST } = useCat();
   const s = d.data?.session;
   const tests = useMemo(() => (s?.tests ?? []).map((k) => TEST[k]).filter(Boolean), [s?.tests, TEST]);
@@ -297,7 +353,7 @@ function SessionDetail({ id, athletes: allAthletes, canDelete, onToast, onDelete
     <div className="space-y-5">
       <KV items={[['Date', fmtDate(s.date, false)], ['Status', <Badge key="s" tone={SESSION_TONE[s.status]}>{s.status.replace('_', ' ')}</Badge>], ['Location', [s.location, s.surface].filter(Boolean).join(' · ') || '–'], ['Athletes', String(athletes.length)]]} />
       {(missingSex > 0 || missingDob > 0) && (
-        <Notice tone="warn">{missingSex ? `${missingSex} athlete${missingSex === 1 ? ' has' : 's have'} no sex recorded` : ''}{missingSex && missingDob ? ' and ' : ''}{missingDob ? `${missingDob} no date of birth` : ''}. Without them, results are tracked against the athlete’s own previous tests only, because norms are age- and sex-specific. Add them under Athletes &amp; teams.</Notice>
+        <Notice tone="warn">{missingSex ? `${missingSex} athlete${missingSex === 1 ? ' has' : 's have'} no sex recorded` : ''}{missingSex && missingDob ? ' and ' : ''}{missingDob ? `${missingDob} no date of birth` : ''}. Without them, results are tracked against the athlete’s own previous tests only, because norms are age- and sex-specific. Pick sex in the grid below; add a date of birth on the client’s profile (click their name).</Notice>
       )}
 
       <section className="space-y-2">
@@ -318,7 +374,17 @@ function SessionDetail({ id, athletes: allAthletes, canDelete, onToast, onDelete
             <tbody className="divide-y divide-line">
               {athletes.map((a) => (
                 <tr key={a.customer_id}>
-                  <td className="sticky left-0 whitespace-nowrap bg-white px-3 py-1.5 font-medium">{a.full_name}<span className="block text-xs font-normal text-muted">{[a.age != null ? `${a.age} y` : null, a.sex].filter(Boolean).join(' · ') || 'age/sex missing'}</span></td>
+                  <td className="sticky left-0 whitespace-nowrap bg-white px-3 py-1.5 font-medium">
+                    <a href={`/admin/clients?id=${a.customer_id}`} className="hover:underline">{a.full_name}</a>
+                    <span className="flex items-center gap-1 text-xs font-normal text-muted">
+                      {a.age != null ? `${a.age} y` : <span className="text-warn">no DOB</span>}
+                      {a.sex ? ` · ${a.sex}` : (
+                        <select aria-label={`${a.full_name}: sex`} className="rounded border border-warn px-1 py-0 text-xs text-warn" value="" onChange={(e) => void run(() => api(`/api/admin/performance/athletes/${a.customer_id}`, { method: 'PATCH', body: { sex: e.target.value } }), 'Saved')}>
+                          <option value="">sex?</option><option value="M">M</option><option value="F">F</option>
+                        </select>
+                      )}
+                    </span>
+                  </td>
                   {tests.map((t) => {
                     const k = `${a.customer_id}|${t.key}`;
                     return (
@@ -332,12 +398,8 @@ function SessionDetail({ id, athletes: allAthletes, canDelete, onToast, onDelete
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select className="field !w-auto !py-1.5 !text-sm" aria-label="Add an athlete" value={addAthlete} onChange={(e) => setAddAthlete(e.target.value)}>
-            <option value="">Add an athlete…</option>
-            {allAthletes.filter((a) => !s.athlete_ids.includes(a.customer_id)).map((a) => <option key={a.customer_id} value={a.customer_id}>{a.full_name}</option>)}
-          </select>
-          <Button size="sm" variant="secondary" disabled={!addAthlete || busy} onClick={() => void run(() => api(`/api/admin/performance/sessions/${id}`, { method: 'PATCH', body: { athlete_ids: [...s.athlete_ids, addAthlete] } }), 'Athlete added').then(() => setAddAthlete(''))}>Add</Button>
+        <div className="max-w-md">
+          <ClientSearch placeholder="Add a client to this session: search name, email or mobile" exclude={s.athlete_ids} onPick={(c) => void run(() => api(`/api/admin/performance/sessions/${id}`, { method: 'PATCH', body: { athlete_ids: [...s.athlete_ids, c.id] } }), `${c.full_name} added`)} />
         </div>
       </section>
 
@@ -870,8 +932,8 @@ function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved
 }
 
 // ------------------------------------------------------------------ an athlete's results on their client profile
-interface HistoryT {
-  client: { id: string; full_name: string };
+export interface HistoryT {
+  client: { id: string; full_name: string; email: string | null; date_of_birth: string | null };
   profile: (Athlete & { squad_number?: number | null }) | null;
   latest_profile: Partial<Record<DomainKey, number>>;
   tests: { test_key: string; name: string; unit: string; domain: DomainKey; custom: boolean; latest: { text: string; date: string } | null; change: { text: string; direction: string } | null; rating: { status: string; target: string; basis: string } | null; points: { id: string; session_name: string; date: string; text: string; status: string; pain_flag: boolean; notes: string | null }[] }[];
@@ -880,19 +942,26 @@ interface HistoryT {
 }
 
 /** Every performance test result and report for one client, grouped by test. Used on the client profile and the athlete drawer. */
-export function ClientPerformancePanel({ customerId }: { customerId: string }) {
-  const d = useApi<HistoryT>(`/api/admin/performance/athletes/${customerId}`);
+export function ClientPerformancePanel({ customerId, history, onChanged }: { customerId: string; history?: HistoryT; onChanged?: () => Promise<void> | void }) {
+  const d = useApi<HistoryT>(history ? null : `/api/admin/performance/athletes/${customerId}`);
   const [openTest, setOpenTest] = useState<string | null>(null);
-  if (d.error) return null;
-  const h = d.data;
+  const [editing, setEditing] = useState(false);
+  if (!history && d.error) return null;
+  const h = history ?? d.data;
+  const reload = async () => { if (onChanged) await onChanged(); else await d.reload(); };
   return (
-    <Panel title="Performance testing" pad={false} actions={<a href="/admin/performance" className="text-sm font-semibold text-royal hover:underline">Open Performance Testing</a>}>
+    <Panel title="Performance testing" pad={false} actions={<span className="flex flex-wrap gap-3"><a href={`/admin/performance?test_client=${customerId}`} className="text-sm font-semibold text-royal hover:underline">Start a testing session</a><a href="/admin/performance" className="text-sm font-semibold text-muted hover:underline">Open Performance Testing</a></span>}>
       {!h ? <div className="p-4"><Loading /></div> : (
         <div className="divide-y divide-line text-sm">
           <div className="space-y-2 px-4 py-3">
-            {h.profile
-              ? <p>{[h.profile.team_name ?? 'No team', h.profile.sex === 'M' ? 'Male' : h.profile.sex === 'F' ? 'Female' : 'Sex not recorded', h.profile.position, h.profile.dominant_leg ? `${h.profile.dominant_leg} leg` : null, h.profile.status !== 'active' ? h.profile.status : null].filter(Boolean).join(' · ')}</p>
-              : <p className="text-muted">No testing profile yet. Add them as an athlete in Performance Testing to record sex and team (needed for age- and sex-matched norms).</p>}
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              {h.profile
+                ? <p><span className="text-xs font-semibold uppercase tracking-wide text-muted">Testing profile </span>{[h.profile.team_name ?? 'No team', h.profile.sex === 'M' ? 'Male' : h.profile.sex === 'F' ? 'Female' : 'Sex not recorded', h.profile.position, h.profile.dominant_leg ? `${h.profile.dominant_leg} leg` : null, h.profile.status !== 'active' ? h.profile.status : null].filter(Boolean).join(' · ')}</p>
+                : <p className="text-muted">No testing profile yet. Add one so results are compared with age- and sex-matched norms.</p>}
+              <Button size="sm" variant="secondary" onClick={() => setEditing((x) => !x)}>{editing ? 'Cancel' : h.profile ? 'Edit testing profile' : 'Add testing profile'}</Button>
+            </div>
+            {editing && <TestingProfileForm customerId={customerId} profile={h.profile} onSaved={async () => { setEditing(false); await reload(); }} />}
+            {!h.client.date_of_birth && <p className="text-xs text-warn">No date of birth on file: add it under Details so age-matched norms can be used.</p>}
             {h.tests.length > 0 && <ProfileChips p={h.latest_profile} />}
           </div>
           {h.tests.length === 0 ? <p className="px-4 py-3 text-muted">No test results yet.</p> : (
@@ -939,5 +1008,54 @@ export function ClientPerformancePanel({ customerId }: { customerId: string }) {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** Sex, team, position, kicking leg and status for testing: what age- and sex-matched norms and the squad view need. */
+function TestingProfileForm({ customerId, profile, onSaved }: { customerId: string; profile: HistoryT['profile']; onSaved: () => Promise<void> }) {
+  const teams = useApi<{ teams: Team[] }>('/api/admin/performance/teams');
+  const [f, setF] = useState({ sex: profile?.sex ?? '', team_id: profile?.team_id ?? '', position: profile?.position ?? '', dominant_leg: profile?.dominant_leg ?? '', status: profile?.status ?? 'active' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function save() {
+    setBusy(true); setErr(null);
+    try {
+      await api(`/api/admin/performance/athletes/${customerId}`, { method: 'PATCH', body: { sex: f.sex || null, team_id: f.team_id || null, position: f.position || null, dominant_leg: f.dominant_leg || null, status: f.status } });
+      await onSaved();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-line bg-mist p-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div><label className="field-label" htmlFor={`tp-sex-${customerId}`}>Sex (for norms)</label><select id={`tp-sex-${customerId}`} className="field" value={f.sex} onChange={(e) => setF({ ...f, sex: e.target.value })}><option value="">Not recorded</option><option value="M">Male</option><option value="F">Female</option></select></div>
+        <div><label className="field-label" htmlFor={`tp-team-${customerId}`}>Team</label><select id={`tp-team-${customerId}`} className="field" value={f.team_id} onChange={(e) => setF({ ...f, team_id: e.target.value })}><option value="">No team</option>{(teams.data?.teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+        <div><label className="field-label" htmlFor={`tp-pos-${customerId}`}>Position</label><input id={`tp-pos-${customerId}`} className="field" value={f.position} onChange={(e) => setF({ ...f, position: e.target.value })} /></div>
+        <div><label className="field-label" htmlFor={`tp-leg-${customerId}`}>Kicking leg</label><select id={`tp-leg-${customerId}`} className="field" value={f.dominant_leg} onChange={(e) => setF({ ...f, dominant_leg: e.target.value })}><option value="">–</option><option value="right">Right</option><option value="left">Left</option><option value="both">Both</option></select></div>
+        <div><label className="field-label" htmlFor={`tp-st-${customerId}`}>Status</label><select id={`tp-st-${customerId}`} className="field" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Active</option><option value="injured">Injured</option><option value="inactive">Inactive</option></select></div>
+      </div>
+      {err && <ErrorNote message={err} />}
+      <Button size="sm" disabled={busy} onClick={save}>Save testing profile</Button>
+    </div>
+  );
+}
+
+/** A short athlete summary for the top of the client profile: latest scores, priorities and strengths. */
+export function ClientTestingSnapshot({ history, onOpen }: { history: HistoryT; onOpen: () => void }) {
+  const rated = history.tests.filter((t) => t.rating);
+  const work = rated.filter((t) => t.rating!.status === 'work').map((t) => t.name);
+  const good = rated.filter((t) => t.rating!.status === 'good').map((t) => t.name);
+  const last = history.sessions[0];
+  return (
+    <div className="space-y-2 text-sm">
+      {history.tests.length === 0 ? <p className="text-muted">Not tested yet.</p> : (
+        <>
+          <p>{history.tests.length} test{history.tests.length === 1 ? '' : 's'} across {history.sessions.length} session{history.sessions.length === 1 ? '' : 's'}{last ? ` · last tested ${fmtDate(last.date, false)}` : ''}</p>
+          <ProfileChips p={history.latest_profile} />
+          {good.length > 0 && <p><span className="font-semibold text-success">Strengths:</span> {good.slice(0, 4).join(', ')}{good.length > 4 ? ` +${good.length - 4}` : ''}</p>}
+          {work.length > 0 && <p><span className="font-semibold text-danger">Priorities:</span> {work.slice(0, 4).join(', ')}{work.length > 4 ? ` +${work.length - 4}` : ''}</p>}
+        </>
+      )}
+      <button type="button" className="font-semibold text-royal hover:underline" onClick={onOpen}>{history.tests.length ? 'All testing results' : 'Testing'} →</button>
+    </div>
   );
 }

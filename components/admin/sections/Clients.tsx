@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { FLAG_LABEL, FLAG_TONE, HEARD_ABOUT, SCREENING_QUESTIONS, type FormFlag } from '@/lib/clients/screening';
 import { api, ApiError, fmtDate, fmtMoney, getParam, label, setParam, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast, type Column } from '../ui';
-import { ClientMovementPanel } from './Movement';
-import { ClientPerformancePanel } from './Performance';
+import { ClientMovementPanel, ReportStatus, testList, type Report as MoveReport } from './Movement';
+import { ClientPerformancePanel, ClientTestingSnapshot, type HistoryT } from './Performance';
+
+type ProfileTab = 'overview' | 'testing' | 'movement' | 'bookings' | 'health' | 'notes';
 
 /**
  * The client database. Everyone on the dashboard sees contact details and history.
@@ -234,36 +236,99 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
   }
 
   const c = d.data?.customer;
+  const perf = useApi<HistoryT>(can('performance:use') ? `/api/admin/performance/athletes/${id}` : null);
+  const move = useApi<{ reports: MoveReport[] }>(can('movement:use') ? `/api/admin/movement?customer_id=${id}` : null);
+  const [tab, setTab] = useState<ProfileTab>('overview');
+  const moves = move.data?.reports ?? [];
+  const nextVisit = d.data?.appointments.filter((a) => a.status !== 'cancelled' && Date.parse(a.starts_at) > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const tabs: [ProfileTab, string, number | null][] = [
+    ['overview', 'Overview', null],
+    ...(can('performance:use') ? [['testing', 'Testing results', perf.data ? perf.data.tests.length : null] as [ProfileTab, string, number | null]] : []),
+    ...(can('movement:use') ? [['movement', 'Movement analysis', move.data ? moves.length : null] as [ProfileTab, string, number | null]] : []),
+    ['bookings', 'Bookings & payments', d.data ? d.data.appointments.length : null],
+    ['health', 'Health form', null],
+    ['notes', 'Notes', d.data ? d.data.notes.length : null],
+  ];
   return (
     <Drawer open onClose={onClose} wide title={c ? <span className="flex flex-wrap items-center gap-2">{c.full_name} <FlagBadge flag={d.data!.form} /></span> : 'Client'}>
       {d.loading && !d.data && <Loading />}
       {d.error && <ErrorNote message={d.error} />}
       {d.data && c && (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <StatCard label="Bookings" value={d.data.totals.bookings} />
-            <StatCard label="Booked value" value={fmtMoney(d.data.totals.booked_value_cents)} hint="Sessions held, at the price charged" />
-            <StatCard label="Paid online" value={fmtMoney(d.data.totals.paid_online_cents)} />
-          </div>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            {c.date_of_birth && <span>Age {age(c.date_of_birth)}</span>}
+            {(c.sport || c.club) && <span>{[c.sport, c.club].filter(Boolean).join(' · ')}</span>}
+            {perf.data?.profile && <span>{[perf.data.profile.team_name, perf.data.profile.position].filter(Boolean).join(' · ') || 'Athlete'}</span>}
+            {nextVisit && <span>Next visit {fmtDate(nextVisit.starts_at)}</span>}
+          </p>
+          <nav className="flex flex-wrap gap-2 border-b border-line pb-3" aria-label="Client profile">
+            {tabs.map(([k, l, n]) => (
+              <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tab === k ? 'bg-royal text-white' : 'bg-white text-ink ring-1 ring-line hover:bg-mist'}`}>
+                {l}{n != null ? <span className={`ml-1.5 rounded-full px-1.5 text-xs ${tab === k ? 'bg-white/20' : 'bg-mist text-muted'}`}>{n}</span> : null}
+              </button>
+            ))}
+          </nav>
 
-          <Panel title="Details" actions={can('clients:write') ? <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit</Button> : undefined}>
-            <KV
-              items={[
-                ['Mobile', c.phone ? <a className="text-royal underline" href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a> : '–'],
-                ['Email', c.email ? <a className="text-royal underline" href={`mailto:${c.email}`}>{c.email}</a> : '–'],
-                ['Date of birth', c.date_of_birth ? `${day(c.date_of_birth)} (age ${age(c.date_of_birth)})` : '–'],
-                ['Address', c.address ?? '–'],
-                ['Emergency contact', c.emergency_contact_name ? `${c.emergency_contact_name}${c.emergency_contact_phone ? ` · ${c.emergency_contact_phone}` : ''}` : '–'],
-                ['Sport / club', [c.sport, c.club].filter(Boolean).join(' · ') || '–'],
-                ['Parent or guardian', c.is_guardian ? 'Yes – books for a child' : 'No'],
-                ['Marketing', c.consent_marketing ? `Opted in${c.consent_marketing_at ? ` ${fmtDate(c.consent_marketing_at, false)}` : ''}` : 'Not opted in'],
-                ['Client since', fmtDate(c.created_at, false)],
-              ]}
-            />
-          </Panel>
+          {tab === 'overview' && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <StatCard label="Bookings" value={d.data.totals.bookings} />
+                <StatCard label="Booked value" value={fmtMoney(d.data.totals.booked_value_cents)} hint="Sessions held, at the price charged" />
+                <StatCard label="Paid online" value={fmtMoney(d.data.totals.paid_online_cents)} />
+              </div>
 
-          <PreVisitPanel detail={d.data} busy={busy} canSend={can('clients:write')} link={link} onSend={sendForm} onReviewed={reload} toast={toast} />
+              <Panel title="Details" actions={can('clients:write') ? <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit</Button> : undefined}>
+                <KV
+                  items={[
+                    ['Mobile', c.phone ? <a className="text-royal underline" href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a> : '–'],
+                    ['Email', c.email ? <a className="text-royal underline" href={`mailto:${c.email}`}>{c.email}</a> : '–'],
+                    ['Date of birth', c.date_of_birth ? `${day(c.date_of_birth)} (age ${age(c.date_of_birth)})` : '–'],
+                    ['Address', c.address ?? '–'],
+                    ['Emergency contact', c.emergency_contact_name ? `${c.emergency_contact_name}${c.emergency_contact_phone ? ` · ${c.emergency_contact_phone}` : ''}` : '–'],
+                    ['Sport / club', [c.sport, c.club].filter(Boolean).join(' · ') || '–'],
+                    ['Parent or guardian', c.is_guardian ? 'Yes – books for a child' : 'No'],
+                    ['Marketing', c.consent_marketing ? `Opted in${c.consent_marketing_at ? ` ${fmtDate(c.consent_marketing_at, false)}` : ''}` : 'Not opted in'],
+                    ['Client since', fmtDate(c.created_at, false)],
+                  ]}
+                />
+              </Panel>
 
+              <div className="grid gap-4 lg:grid-cols-2">
+                {can('performance:use') && (
+                  <Panel title="Performance testing">
+                    {perf.error ? <p className="text-sm text-muted">Testing results aren’t available.</p> : !perf.data ? <Loading /> : <ClientTestingSnapshot history={perf.data} onOpen={() => setTab('testing')} />}
+                  </Panel>
+                )}
+                {can('movement:use') && (
+                  <Panel title="Movement analysis">
+                    {move.error ? <p className="text-sm text-muted">Movement reports aren’t available.</p> : !move.data ? <Loading /> : (
+                      <div className="space-y-2 text-sm">
+                        {moves.length === 0 ? <p className="text-muted">No movement analysis yet.</p> : (
+                          <>
+                            <p>{moves.length} report{moves.length === 1 ? '' : 's'} · latest {fmtDate(moves[0].created_at, false)} <ReportStatus r={moves[0]} /></p>
+                            {testList(moves[0])}
+                          </>
+                        )}
+                        <button type="button" className="font-semibold text-royal hover:underline" onClick={() => setTab('movement')}>{moves.length ? 'All movement reports' : 'Movement analysis'} →</button>
+                      </div>
+                    )}
+                  </Panel>
+                )}
+              </div>
+              <Panel title="Health form and visits">
+                <div className="space-y-2 text-sm">
+                  <p className="flex flex-wrap items-center gap-2"><FlagBadge flag={d.data.form} /><button type="button" className="font-semibold text-royal hover:underline" onClick={() => setTab('health')}>Health form →</button></p>
+                  <p>{nextVisit ? <>Next visit {fmtDate(nextVisit.starts_at)} · {nextVisit.service_name}</> : 'No upcoming visit.'} <button type="button" className="font-semibold text-royal hover:underline" onClick={() => setTab('bookings')}>Bookings →</button></p>
+                  {d.data.notes[0] && <p className="text-muted">Latest note ({fmtDate(d.data.notes[0].created_at, false)}): {d.data.notes[0].body.slice(0, 160)}{d.data.notes[0].body.length > 160 ? '…' : ''}</p>}
+                </div>
+              </Panel>
+            </>
+          )}
+
+          {tab === 'testing' && (perf.error ? <ErrorNote message={perf.error} /> : <ClientPerformancePanel customerId={id} history={perf.data ?? undefined} onChanged={perf.reload} />)}
+          {tab === 'movement' && (move.error ? <ErrorNote message={move.error} /> : <ClientMovementPanel customerId={id} reports={move.data?.reports} />)}
+          {tab === 'bookings' && (
+            <>
           <Panel title="Bookings" pad={false}>
             {d.data.appointments.length ? (
               <ul className="divide-y divide-line text-sm">
@@ -286,9 +351,6 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
               <p className="px-4 py-3 text-sm text-muted">No bookings yet.</p>
             )}
           </Panel>
-
-          {can('movement:use') && <ClientMovementPanel customerId={id} />}
-          {can('performance:use') && <ClientPerformancePanel customerId={id} />}
 
           {d.data.enquiries.length + d.data.booking_requests.length > 0 && (
             <Panel title="Enquiries" pad={false}>
@@ -337,7 +399,10 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
             </Panel>
           )}
 
-          <NotesPanel detail={d.data} id={id} onAdded={d.reload} toast={toast} />
+            </>
+          )}
+          {tab === 'health' && <PreVisitPanel detail={d.data} busy={busy} canSend={can('clients:write')} link={link} onSend={sendForm} onReviewed={reload} toast={toast} />}
+          {tab === 'notes' && <NotesPanel detail={d.data} id={id} onAdded={d.reload} toast={toast} />}
         </div>
       )}
       {editing && c && (
