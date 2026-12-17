@@ -640,7 +640,8 @@ const normLabel = (n: TestDef['norms'][number]) => (n.kind === 'percentile' ? (n
 function LibraryTab({ custom, canDelete, onChanged, onError }: { custom: CustomRow[]; canDelete: boolean; onChanged: (m: string) => Promise<void>; onError: (m: string) => void }) {
   const cat = useCat();
   const [open, setOpen] = useState<string | null>(null);
-  const [edit, setEdit] = useState<CustomRow | 'new' | null>(null);
+  const [edit, setEdit] = useState<CustomRow | 'new' | { copy: Copy } | null>(null);
+  const duplicate = (c: Copy) => { setOpen(null); setEdit({ copy: c }); };
   const [busy, setBusy] = useState(false);
   const t = open ? cat.test[open] : null;
   const customRefs = custom.flatMap((c) => [...(c.norms as NormIn[]).map((n) => n.source), (c.noise as { source?: string | null }).source]).filter((x): x is string => !!x);
@@ -672,6 +673,7 @@ function LibraryTab({ custom, canDelete, onChanged, onError }: { custom: CustomR
                   <span className="flex flex-wrap gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setOpen(customKeyOf(c))}>View</Button>
                     <Button size="sm" variant="secondary" onClick={() => setEdit(c)}>Edit</Button>
+                    <Button size="sm" variant="ghost" onClick={() => duplicate(copyFromRow(c))}>Duplicate</Button>
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api(`/api/admin/performance/tests/${c.id}`, { method: 'PATCH', body: { status: c.status === 'archived' ? 'active' : 'archived' } }), c.status === 'archived' ? 'Test restored' : 'Test archived: hidden from new sessions, results kept')}>{c.status === 'archived' ? 'Restore' : 'Archive'}</Button>
                     {canDelete && !c.in_use && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm(`Delete ${c.name}? It has no results yet. This cannot be undone.`)) void run(() => api(`/api/admin/performance/tests/${c.id}`, { method: 'DELETE' }), 'Test deleted'); }}>Delete</Button>}
                   </span>
@@ -693,7 +695,10 @@ function LibraryTab({ custom, canDelete, onChanged, onError }: { custom: CustomR
                   <span className="min-w-0 flex-1"><b>{x.name}</b> <span className="text-muted">{x.unit}</span>{x.custom && <Badge tone="sky" className="ml-1">Your test</Badge>}
                     <span className="block text-xs text-muted">{x.norms.length ? x.norms.map((n) => `${normLabel(n)}: ${n.population}`).join(' · ') : x.custom ? 'No benchmark: tracked against the athlete’s own results' : 'No matching published norm: tracked against the athlete’s own results'}</span>
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => setOpen(x.key)}>Protocol</Button>
+                  <span className="flex gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setOpen(x.key)}>Protocol</Button>
+                    {!NOT_COPYABLE.has(x.key) && <Button size="sm" variant="ghost" onClick={() => { const row = x.custom ? custom.find((c) => x.key === c.key || x.key === `${c.key}_left` || x.key === `${c.key}_right`) : null; duplicate(row ? copyFromRow(row) : copyFromDef(x, cat.refs)); }}>Duplicate</Button>}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -713,11 +718,12 @@ function LibraryTab({ custom, canDelete, onChanged, onError }: { custom: CustomR
             <KV items={[['Better is', t.higher ? 'Higher' : 'Lower'], ['Plausible range', `${t.min}–${t.max} ${t.unit}`], ['Equipment', t.protocol.equipment], ['Set-up', t.protocol.setup], ['Procedure', t.protocol.procedure], ['Scoring', t.protocol.scoring], ['Common errors', t.protocol.errors], ['Safety', t.protocol.safety], ['Real change', `${t.noise.abs != null ? `more than ${t.noise.abs}${t.unit === '°' ? '°' : ` ${t.unit}`}` : `more than ${t.noise.pct}%`} (${t.noise.basis === 'research' ? `published measurement error: ${cat.refs[t.noise.ref] ?? ''}` : 'ASPARC standard'})`]]} />
             {t.norms.map((n, i) => <p key={i} className="text-xs text-muted"><b>{normLabel(n)}</b> · {n.population}{n.kind === 'cut' ? ` · ${n.target}` : ''} · {cat.refs[n.ref]}</p>)}
             <p className="text-xs text-muted">Domain: {DOMAIN_NAME[t.domain]}</p>
+            {!NOT_COPYABLE.has(t.key) && <Button size="sm" variant="secondary" onClick={() => { const row = t.custom ? custom.find((c) => t.key === c.key || t.key === `${c.key}_left` || t.key === `${c.key}_right`) : null; duplicate(row ? copyFromRow(row) : copyFromDef(t, cat.refs)); }}>Duplicate this test</Button>}
           </div>
         )}
       </Drawer>
-      <Drawer wide open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Build a test' : edit ? `Edit ${edit.name}` : ''}>
-        {edit && <TestBuilder row={edit === 'new' ? null : edit} onSaved={async (m) => { setEdit(null); await onChanged(m); }} onError={onError} />}
+      <Drawer wide open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Build a test' : edit && 'copy' in edit ? `Duplicate ${edit.copy.from}` : edit ? `Edit ${edit.name}` : ''}>
+        {edit && <TestBuilder key={edit === 'new' ? 'new' : 'copy' in edit ? `copy-${edit.copy.from}` : edit.id} row={edit === 'new' || 'copy' in edit ? null : edit} copy={edit !== 'new' && 'copy' in edit ? edit.copy : undefined} onSaved={async (m) => { setEdit(null); await onChanged(m); }} onError={onError} />}
       </Drawer>
     </div>
   );
@@ -759,6 +765,31 @@ function fromRow(r: PerfCustomTest | null): BuilderForm {
   };
 }
 
+/** A test to start the builder from: the original's settings, under a new name. */
+interface Copy { form: BuilderForm; from: string; benchmarks: 'none' | 'copied' | 'dropped' }
+/** Tests whose results are worked out by special calculators (RAST power, load–velocity 1RM) can't be copied. */
+const NOT_COPYABLE = new Set(['rast', 'squat_lv']);
+const unsided = (x: string) => x.replace(/ \((left|right)\)$/i, '').replace(/ [LR]$/, '');
+
+function copyFromRow(r: PerfCustomTest): Copy {
+  const form = fromRow(r);
+  return { form: { ...form, name: `${r.name} (copy)`.slice(0, 80) }, from: r.name, benchmarks: form.norms.length ? 'copied' : 'none' };
+}
+function copyFromDef(t: TestDef, refs: Record<string, string>): Copy {
+  const name = t.side ? unsided(t.name) : t.name;
+  return {
+    from: name,
+    benchmarks: t.norms.length ? 'dropped' : 'none',
+    form: {
+      name: `${name} (copy)`.slice(0, 80), short: (t.side ? unsided(t.short) : t.short).slice(0, 16), domain: t.domain, unit: t.unit.slice(0, 12), higher: t.higher, dp: String(t.dp),
+      min_value: String(t.min), max_value: String(t.max), trials: t.trials, bilateral: !!t.side,
+      noise_type: t.noise.abs != null ? 'abs' : 'pct', noise_value: String(t.noise.abs ?? t.noise.pct ?? 5), noise_source: t.noise.basis === 'research' ? (refs[t.noise.ref] ?? '').slice(0, 400) : '',
+      norms: [],
+      protocol: { ...t.protocol }, why: t.why.slice(0, 400), exercises: t.exercises.filter((e) => EXERCISES[e]).slice(0, 8),
+    },
+  };
+}
+
 /** The form as the API reads it. Blank numbers become NaN (so validation names them) or null where optional. */
 function toInput(f: BuilderForm) {
   const req = (x: string) => (x.trim() === '' ? NaN : Number(x));
@@ -781,8 +812,8 @@ function issueText(path: (string | number)[], message: string) {
   return `${at}${generic && field ? `${field} is missing or not a number` : message}`;
 }
 
-function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved: (m: string) => Promise<void>; onError: (m: string) => void }) {
-  const [f, setF] = useState<BuilderForm>(() => fromRow(row));
+function TestBuilder({ row, copy, onSaved, onError }: { row: CustomRow | null; copy?: Copy; onSaved: (m: string) => Promise<void>; onError: (m: string) => void }) {
+  const [f, setF] = useState<BuilderForm>(() => copy?.form ?? fromRow(row));
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<string[]>([]);
   const [tryIt, setTryIt] = useState({ value: '', age: '', sex: 'M' as 'M' | 'F' });
@@ -814,7 +845,7 @@ function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved
     try {
       if (row) await api(`/api/admin/performance/tests/${row.id}`, { method: 'PATCH', body: parsed.data });
       else await api('/api/admin/performance/tests', { body: parsed.data });
-      await onSaved(row ? 'Test updated' : 'Test built: it’s now in the test picker');
+      await onSaved(row ? 'Test updated' : copy ? `${parsed.data.name} built from ${copy.from}: it’s now in the test picker` : 'Test built: it’s now in the test picker');
     } catch (e) {
       if (e instanceof ApiError && e.fields) setIssues(Object.entries(e.fields).map(([k, m]) => issueText(k.split('.').map((x) => (/^\d+$/.test(x) ? Number(x) : x)), m)));
       onError(e instanceof Error ? e.message : String(e));
@@ -824,6 +855,13 @@ function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved
   const unit = f.unit || 'units';
   return (
     <div className="space-y-5 text-sm">
+      {copy && (
+        <Notice>
+          A copy of <b>{copy.from}</b>. Rename it and change whatever is different (for example the protocol, the range, or left and right sides), then build it as a new test. The original isn’t changed.
+          {copy.benchmarks === 'copied' && <> Its benchmarks were copied: check they still apply to the new test, and remove or replace any that don’t.</>}
+          {copy.benchmarks === 'dropped' && <> Its published norms weren’t copied, because they only apply to the exact test and population they were measured on. Add a benchmark for the new test with its own source, or set an ASPARC target.</>}
+        </Notice>
+      )}
       <section className="space-y-3 rounded-lg border border-line bg-white p-4">
         <h3 className="font-semibold">1. The test</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -926,7 +964,7 @@ function TestBuilder({ row, onSaved, onError }: { row: CustomRow | null; onSaved
       </section>
 
       {issues.length > 0 && <ErrorNote message={issues.join(' · ')} />}
-      <Button disabled={busy} onClick={save}>{row ? 'Save changes' : 'Build test'}</Button>
+      <Button disabled={busy} onClick={save}>{row ? 'Save changes' : copy ? 'Build new test' : 'Build test'}</Button>
     </div>
   );
 }
