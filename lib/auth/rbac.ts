@@ -11,6 +11,7 @@ import type { Role } from '../db/types';
  * Club billing (clubs, agreements, invoices, what each club spends): the OWNER only.
  * Members area: everyone sees who has access; owners and managers add, invite and switch people off.
  * Movement Analysis: every staff member can use the phone tool (videos stay on the device).
+ * Performance Testing: every staff member runs sessions, enters results and shares reports; deleting is owner-only (data:delete).
  * Marketing (links, offer codes, news emails, social planner, review requests): owners and managers.
  * Client records: everyone sees contact details and history; health forms and client
  * notes need 'clients:health' (owner, manager) – or being the practitioner on that
@@ -37,6 +38,7 @@ export const PERMISSIONS = {
   'members:view': ['owner', 'manager', 'staff'],
   'members:manage': ['owner', 'manager'],
   'movement:use': ['owner', 'manager', 'staff'],
+  'performance:use': ['owner', 'manager', 'staff'],
   'marketing:manage': ['owner', 'manager'],
   'finance:manage': ['owner'],
   'users:manage': ['owner'],

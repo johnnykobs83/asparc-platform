@@ -47,7 +47,7 @@ const factsOf = (rb: Rubric) => ({
 });
 const hasContent = (rb: Rubric) => rb.score != null || (rb.results ?? []).length > 0;
 
-async function askAI(system: string, facts: unknown, fallback: Narrative, maxItems: number): Promise<Narrative> {
+export async function askAI(system: string, facts: unknown, fallback: Narrative, maxItems: number): Promise<Narrative> {
   try {
     const model = env.openaiModel;
     const body = {

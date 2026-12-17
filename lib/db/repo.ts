@@ -176,6 +176,15 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   social_posts: { caption: '', hashtags: '', status: 'idea', media_url: null, link_id: null, posted_url: null, notes: null, created_by: null },
   ad_spend: { entered_by: null },
   bot_events: { dedupe_key: null, detail: {} },
+  perf_teams: { age_group: null, season: null, colour: '#14519C', signup_token: null, signup_open: false, notes: null },
+  perf_athletes: { team_id: null, sex: null, position: null, dominant_leg: null, squad_number: null, status: 'active', notes: null },
+  perf_sessions: { team_id: null, status: 'draft', location: null, surface: null, conditions: null, tester: null, tests: [], athlete_ids: [], notes: null, created_by: null },
+  perf_results: { trials: [], extra: null, status: 'completed', pain_flag: false, notes: null, created_by: null },
+  perf_reports: {
+    customer_id: null, athlete_email: null, status: 'draft', evaluation: {}, narrative: {}, program: [], program_shared: null, program_shared_at: null, program_shared_by: null,
+    offer_service_ids: [], share_nonce: null, share_expires_at: null, emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null,
+    purchase_service_id: null, purchase_clicked_at: null, created_by: null,
+  },
   members: {
     club: null, team: null, is_guardian: false, athlete_name: null, access_hub: true, access_warmup: true, access_downloads: true, access_biomech: true, active: true,
     password_hash: null, password_set_at: null, invite_nonce: null, invite_expires_at: null, invited_at: null, invited_by: null, last_login_at: null, login_count: 0, notes: null,
@@ -213,4 +222,9 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'email_campaigns',
   'social_posts',
   'ad_spend',
+  'perf_teams',
+  'perf_athletes',
+  'perf_sessions',
+  'perf_results',
+  'perf_reports',
 ]);

@@ -881,6 +881,97 @@ export interface BotEvent {
   created_at: Iso;
 }
 
+// ------------------------------------------------------------------ performance testing (migration 000022)
+export interface PerfTeam {
+  id: Uuid;
+  name: string;
+  age_group: string | null;
+  season: string | null;
+  colour: string;
+  /** Secret part of the team's sign-up link (null = no link made yet). */
+  signup_token: string | null;
+  signup_open: boolean;
+  notes: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+export interface PerfAthlete {
+  id: Uuid;
+  customer_id: Uuid;
+  team_id: Uuid | null;
+  /** Needed to pick the right norms. */
+  sex: 'M' | 'F' | null;
+  position: string | null;
+  dominant_leg: 'left' | 'right' | 'both' | null;
+  squad_number: number | null;
+  status: 'active' | 'injured' | 'inactive';
+  notes: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+export interface PerfSession {
+  id: Uuid;
+  name: string;
+  team_id: Uuid | null;
+  /** YYYY-MM-DD */
+  date: string;
+  status: 'draft' | 'in_progress' | 'completed';
+  location: string | null;
+  surface: string | null;
+  conditions: string | null;
+  tester: string | null;
+  tests: string[];
+  /** customer ids */
+  athlete_ids: string[];
+  notes: string | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+export interface PerfResult {
+  id: Uuid;
+  session_id: Uuid;
+  customer_id: Uuid;
+  test_key: string;
+  value: number;
+  trials: number[];
+  extra: Record<string, unknown> | null;
+  status: 'completed' | 'invalid';
+  pain_flag: boolean;
+  notes: string | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+export interface PerfReport {
+  id: Uuid;
+  session_id: Uuid;
+  customer_id: Uuid | null;
+  athlete_name: string;
+  athlete_email: string | null;
+  status: 'draft' | 'ready';
+  evaluation: Record<string, unknown>;
+  narrative: Record<string, unknown>;
+  /** The suggested program, seen only by staff. */
+  program: unknown[];
+  program_shared: unknown[] | null;
+  program_shared_at: Iso | null;
+  program_shared_by: string | null;
+  /** Services (programs with a payment link) offered on the athlete's report. */
+  offer_service_ids: string[];
+  share_nonce: string | null;
+  share_expires_at: Iso | null;
+  emailed_at: Iso | null;
+  viewed_at: Iso | null;
+  opted_in_at: Iso | null;
+  opt_in_choice: 'program' | 'book' | 'buy' | null;
+  purchase_service_id: Uuid | null;
+  purchase_clicked_at: Iso | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
 export interface Tables {
   customers: Customer;
   academy_sessions: AcademySession;
@@ -924,5 +1015,10 @@ export interface Tables {
   social_posts: SocialPost;
   ad_spend: AdSpend;
   bot_events: BotEvent;
+  perf_teams: PerfTeam;
+  perf_athletes: PerfAthlete;
+  perf_sessions: PerfSession;
+  perf_results: PerfResult;
+  perf_reports: PerfReport;
 }
 export type TableName = keyof Tables;
