@@ -943,6 +943,32 @@ export interface PerfResult {
   created_at: Iso;
   updated_at: Iso;
 }
+/** A test staff built in the dashboard. Results use test_key = key (or key_left / key_right). */
+export interface PerfCustomTest {
+  id: Uuid;
+  key: string;
+  name: string;
+  short: string;
+  domain: 'speed' | 'power' | 'agility' | 'fitness' | 'mobility' | 'strength' | 'body';
+  unit: string;
+  higher: boolean;
+  dp: number;
+  min_value: number;
+  max_value: number;
+  trials: 'best' | 'none';
+  bilateral: boolean;
+  /** { type: 'abs' | 'pct', value, source? } */
+  noise: Record<string, unknown>;
+  /** Benchmarks: cut-offs or percentile tables, each with its basis and source. */
+  norms: unknown[];
+  protocol: Record<string, unknown>;
+  why: string | null;
+  exercises: string[];
+  status: 'active' | 'archived';
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
 export interface PerfReport {
   id: Uuid;
   session_id: Uuid;
@@ -1020,5 +1046,6 @@ export interface Tables {
   perf_sessions: PerfSession;
   perf_results: PerfResult;
   perf_reports: PerfReport;
+  perf_custom_tests: PerfCustomTest;
 }
 export type TableName = keyof Tables;

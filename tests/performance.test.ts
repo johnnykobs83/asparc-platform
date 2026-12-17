@@ -16,6 +16,9 @@ import { GET as pageGET } from '../app/report/performance/[token]/route';
 import { POST as optInPOST } from '../app/api/performance/opt-in/route';
 import { GET as joinGET } from '../app/join/[token]/route';
 import { POST as joinPOST } from '../app/api/performance/join/route';
+import { GET as testsGET, POST as testsPOST } from '../app/api/admin/performance/tests/route';
+import { DELETE as testDELETE, PATCH as testPATCH } from '../app/api/admin/performance/tests/[id]/route';
+import { GET as historyGET } from '../app/api/admin/performance/athletes/[customerId]/route';
 import { EXERCISES, REFS, TESTS, type PercentileNorm } from '../lib/performance/catalog';
 import { ageOn, evaluate, loadVelocity, progress, rast } from '../lib/performance/evaluate';
 import { TEST } from '../lib/performance/catalog';
@@ -249,5 +252,122 @@ describe('performance testing: sessions, reports, links and buying programs', ()
     const o = (await (await overviewGET(req('/x', { cookie }))).json()) as { teams: unknown[]; athletes: unknown[] };
     assert.equal(o.teams.length, 1);
     assert.equal(o.athletes.length, 1);
+  });
+});
+
+describe('performance testing: tests staff build, and results on the client profile', () => {
+  beforeEach(() => freshDb(RESEND));
+
+  const hop = {
+    name: 'Single-leg hop for distance', short: 'SL hop', domain: 'power', unit: 'cm', higher: true, dp: 0, min_value: 20, max_value: 300,
+    trials: 'best', bilateral: true, noise: { type: 'pct', value: 5, source: null },
+    norms: [
+      { kind: 'cut', basis: 'research', source: 'Example A, et al. Hop norms. J Test 2020;1:1-9.', population: 'adult male footballers', sex: 'M', min_age: 18, good: 180, fair: 160 },
+      { kind: 'percentile', basis: 'coaching', source: null, population: null, sex: 'any', rows: [{ age: 15, p10: 110, p25: 125, p50: 140, p75: 155, p90: 170 }] },
+    ],
+    protocol: { procedure: 'Hop forward on one leg, stick the landing for 2 s.' }, why: 'Single-leg power for cutting and landing.', exercises: ['broad_stick'],
+  };
+  const tk2 = (customerId: string) => ({ params: Promise.resolve({ customerId }) });
+
+  it('validates the parameters a coach enters', async () => {
+    const cookie = await adminCookie('staff');
+    const bad = async (patch: object) => {
+      const r = await testsPOST(req('/x', { cookie, body: { ...hop, ...patch } }));
+      assert.equal(r.status, 422);
+      return Object.values(((await r.json()) as { fields: Record<string, string> }).fields).join(' | ');
+    };
+    assert.match(await bad({ norms: [{ ...hop.norms[0], source: null }] }), /needs its source/);
+    assert.match(await bad({ norms: [{ ...hop.norms[0], good: 150, fair: 170 }] }), /“Good” must be at least as high/);
+    assert.match(await bad({ norms: [{ ...hop.norms[1], rows: [{ age: 15, p25: 150, p50: 140 }] }] }), /higher percentiles must be bigger/);
+    assert.match(await bad({ min_value: 300, max_value: 20 }), /highest plausible value/);
+    assert.match(await bad({ norms: [{ ...hop.norms[0], good: 999 }] }), /inside the plausible range/);
+    assert.match(await bad({ exercises: ['made_up'] }), /Unknown exercise/);
+  });
+
+  it('a built test works like a built-in one: picker, results grid, report, symmetry, sources', async () => {
+    const cookie = await adminCookie('staff');
+    const created = (await (await testsPOST(req('/x', { cookie, body: hop }))).json()) as { test: { id: string; key: string } };
+    assert.equal(created.test.key, 'x_single_leg_hop_for_dista');
+    const k = created.test.key;
+    const ath = ((await (await athletePOST(req('/x', { cookie, body: { client: { full_name: 'Sam Senior', email: 'sam@example.com', date_of_birth: '1998-02-02' }, sex: 'M' } }))).json()) as { athlete: { customer_id: string } }).athlete;
+    assert.equal((await sessionPOST(req('/x', { cookie, body: { name: 'Bad', date: '2026-12-10', athlete_ids: [ath.customer_id], tests: ['x_nope'] } }))).status, 422);
+    const s = ((await (await sessionPOST(req('/x', { cookie, body: { name: 'Hops', date: '2026-12-10', athlete_ids: [ath.customer_id], tests: [`${k}_left`, `${k}_right`, 'sprint_10m'] } }))).json()) as { session: { id: string } }).session;
+    const saved = (await (await resultsPOST(req('/x', { cookie, body: { results: [
+      { customer_id: ath.customer_id, test_key: `${k}_left`, trials: [170, 185] },
+      { customer_id: ath.customer_id, test_key: `${k}_right`, value: 150 },
+      { customer_id: ath.customer_id, test_key: `${k}_right`, value: 999 },
+    ] } }), ctx(s.id))).json()) as { saved: number; errors: { message: string }[] };
+    assert.equal(saved.saved, 2);
+    assert.match(saved.errors[0].message, /between 20 and 300 cm/);
+    const rep = ((await (await composePOST(req('/x', { cookie, body: {} }), ctx(s.id))).json()) as { reports: { id: string }[] }).reports[0];
+    const d = (await (await reportDetailGET(req('/x', { cookie }), ctx(rep.id))).json()) as { evaluation: { domains: { domain: string; findings: { key: string; status: string; basis: string; value: string; target: string }[]; refs: { text: string }[] }[] } };
+    const power = d.evaluation.domains.find((x) => x.domain === 'power')!;
+    const L = power.findings.find((f) => f.key === `${k}_left`)!, R = power.findings.find((f) => f.key === `${k}_right`)!;
+    assert.equal(L.status, 'good');
+    assert.equal(L.basis, 'research');
+    assert.match(L.value, /185 cm/);
+    assert.match(L.target, /≥ 180 cm good · 160 cm–180 cm fair · adult male footballers/);
+    assert.equal(R.status, 'work');
+    const lsi = power.findings.find((f) => f.key === `${k}_left_lsi`)!;
+    assert.equal(lsi.status, 'fair');
+    assert.match(lsi.value, /81% \(weaker: right\)/);
+    assert.ok(power.refs.some((r) => /Example A, et al\. Hop norms/.test(r.text)), 'the coach’s source is cited on the report');
+    const link = ((await (await sendPOST(req('/x', { cookie, body: { send_email: false } }), ctx(rep.id))).json()) as { link: string }).link;
+    const html = await (await pageGET(req('/r'), tk(tokenOf(link)))).text();
+    assert.match(html, /Single-leg hop for distance \(left\)/);
+    assert.match(html, /Example A, et al\. Hop norms/);
+
+    // A 15-year-old is rated against the coach's own percentile table, labelled as ASPARC data.
+    const kid = ((await (await athletePOST(req('/x', { cookie, body: { client: { full_name: 'Kim Junior', email: 'kim@example.com', date_of_birth: '2011-06-01' }, sex: 'F' } }))).json()) as { athlete: { customer_id: string } }).athlete;
+    const s2 = ((await (await sessionPOST(req('/x', { cookie, body: { name: 'Junior hops', date: '2026-12-11', athlete_ids: [kid.customer_id], tests: [`${k}_left`] } }))).json()) as { session: { id: string } }).session;
+    await resultsPOST(req('/x', { cookie, body: { results: [{ customer_id: kid.customer_id, test_key: `${k}_left`, value: 146 }] } }), ctx(s2.id));
+    const r2 = ((await (await composePOST(req('/x', { cookie, body: {} }), ctx(s2.id))).json()) as { reports: { id: string }[] }).reports[0];
+    const d2 = (await (await reportDetailGET(req('/x', { cookie }), ctx(r2.id))).json()) as { evaluation: { domains: { findings: { key: string; status: string; basis: string; value: string; target: string }[] }[] } };
+    const f2 = d2.evaluation.domains[0].findings[0];
+    assert.equal(f2.status, 'good');
+    assert.equal(f2.basis, 'coaching');
+    assert.match(f2.value, /between the 50th and 75th percentile/);
+    assert.match(f2.target, /ASPARC’s own reference data/);
+
+    // Once results exist: unit and direction are locked, delete is refused, archive works.
+    assert.equal((await testPATCH(req('/x', { method: 'PATCH', cookie, body: { unit: 'm' } }), ctx(created.test.id))).status, 409);
+    assert.equal((await testPATCH(req('/x', { method: 'PATCH', cookie, body: { name: 'SL hop (distance)', min_value: 10 } }), ctx(created.test.id))).status, 200);
+    const owner = await adminCookie('owner');
+    assert.equal((await testDELETE(req('/x', { method: 'DELETE', cookie }), ctx(created.test.id))).status, 403);
+    assert.equal((await testDELETE(req('/x', { method: 'DELETE', cookie: owner }), ctx(created.test.id))).status, 409);
+    await testPATCH(req('/x', { method: 'PATCH', cookie, body: { status: 'archived' } }), ctx(created.test.id));
+    const list = (await (await testsGET(req('/x', { cookie }))).json()) as { tests: { status: string; in_use: boolean; name: string }[] };
+    assert.deepEqual([list.tests[0].status, list.tests[0].in_use, list.tests[0].name], ['archived', true, 'SL hop (distance)']);
+
+    // Every result sits on the athlete's client profile, grouped by test, with their reports.
+    const h = (await (await historyGET(req('/x', { cookie }), tk2(ath.customer_id))).json()) as { tests: { test_key: string; name: string; custom: boolean; latest: { text: string }; rating: { status: string } | null; points: unknown[] }[]; reports: unknown[]; sessions: unknown[] };
+    const left = h.tests.find((t) => t.test_key === `${k}_left`)!;
+    assert.equal(left.name, 'SL hop (distance) (left)');
+    assert.ok(left.custom);
+    assert.equal(left.latest.text, '185 cm');
+    assert.equal(left.rating!.status, 'good');
+    assert.equal(h.reports.length, 1);
+    assert.equal(h.sessions.length, 1);
+  });
+
+  it('a test with no results can be deleted, and leaves sessions clean', async () => {
+    const cookie = await adminCookie('staff'), owner = await adminCookie('owner');
+    const t = ((await (await testsPOST(req('/x', { cookie, body: { ...hop, name: 'Plank hold', short: 'Plank', domain: 'strength', unit: 's', bilateral: false, norms: [], min_value: 5, max_value: 600 } }))).json()) as { test: { id: string; key: string } }).test;
+    const s = ((await (await sessionPOST(req('/x', { cookie, body: { name: 'Core', date: '2026-12-10', tests: [t.key, 'sprint_10m'] } }))).json()) as { session: { id: string } }).session;
+    assert.equal((await testDELETE(req('/x', { method: 'DELETE', cookie: owner }), ctx(t.id))).status, 200);
+    assert.deepEqual((await db().get('perf_sessions', s.id))!.tests, ['sprint_10m']);
+  });
+
+  it('progress on the client profile compares each result with the one before', async () => {
+    const cookie = await adminCookie('staff');
+    const ath = ((await (await athletePOST(req('/x', { cookie, body: { client: { full_name: 'Pat Progress', email: 'pat@example.com', date_of_birth: '2012-01-01' }, sex: 'M' } }))).json()) as { athlete: { customer_id: string } }).athlete;
+    for (const [date, v] of [['2026-08-01', 2.2], ['2026-12-01', 2.0]] as const) {
+      const s = ((await (await sessionPOST(req('/x', { cookie, body: { name: `S ${date}`, date, athlete_ids: [ath.customer_id], tests: ['sprint_10m'] } }))).json()) as { session: { id: string } }).session;
+      await resultsPOST(req('/x', { cookie, body: { results: [{ customer_id: ath.customer_id, test_key: 'sprint_10m', value: v }] } }), ctx(s.id));
+    }
+    const h = (await (await historyGET(req('/x', { cookie }), tk2(ath.customer_id))).json()) as { tests: { points: { date: string }[]; change: { direction: string; text: string } }[] };
+    assert.deepEqual(h.tests[0].points.map((p) => p.date), ['2026-08-01', '2026-12-01']);
+    assert.equal(h.tests[0].change.direction, 'better');
+    assert.equal((await historyGET(req('/x'), tk2(ath.customer_id))).status, 401);
   });
 });

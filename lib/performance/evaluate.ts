@@ -207,7 +207,10 @@ export interface Evaluation {
 }
 
 /** Evaluates one athlete's session. `history` holds earlier results per test (oldest first, other sessions only). */
-export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Record<string, HistoryPoint[]> = {}): Evaluation {
+export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Record<string, HistoryPoint[]> = {}, cat: { tests?: TestDef[]; refs?: Record<string, string> } = {}): Evaluation {
+  const ALL = cat.tests ?? TESTS;
+  const BY_KEY: Record<string, TestDef> = cat.tests ? Object.fromEntries(ALL.map((t) => [t.key, t])) : TEST;
+  const REF = cat.refs ?? REFS;
   const has = (k: string) => entries[k] && isFinite(entries[k].value);
   const mass = has('body_mass_kg') ? entries.body_mass_kg.value : ctx.bodyMass;
   const youth = ctx.age != null && ctx.age < 18;
@@ -216,7 +219,7 @@ export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Reco
   let maturity: Evaluation['maturity'] = null;
 
   for (const d of DOMAINS) {
-    const tests = TESTS.filter((t) => t.domain === d.key && has(t.key));
+    const tests = ALL.filter((t) => t.domain === d.key && has(t.key));
     if (!tests.length) continue;
     const findings: Finding[] = [], results: Result[] = [], limits: string[] = [], refKeys = new Set<string>();
     const research = [...RESEARCH[d.key]];
@@ -227,13 +230,13 @@ export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Reco
       const prog = progress(t, v, history[t.key] ?? []);
       const n = normFor(t, ctx);
       if (n) {
-        usedNorm = true;
+        if (n.kind === 'percentile') usedNorm = true;
         refKeys.add(n.ref);
         const r = n.kind === 'percentile' ? ratePercentile(t, n, ctx.age!, v) : rateCut(t, n, v);
         const where = 'where' in r ? ` (${r.where})` : '';
         findings.push({
           key: t.key, label: t.name, value: `${fmt(t, v)}${where}`, target: r.target,
-          basis: n.kind === 'percentile' ? 'research' : n.basis, status: r.status,
+          basis: n.kind === 'percentile' ? n.basis ?? 'research' : n.basis, status: r.status,
           why: `${t.why} Compared with ${n.population}.`, ref: n.ref,
           strength: `${t.name}: ${fmt(t, v)}, ${r.status === 'good' ? (n.kind === 'percentile' ? 'at or above average for your age' : 'meets the target') : 'on target'}.`,
           improve: `${t.name}: ${fmt(t, v)}${where}, ${r.status === 'work' ? 'a priority to improve' : 'room to improve'}.`,
@@ -247,10 +250,10 @@ export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Reco
 
     // Left–right balance for paired tests.
     for (const t of tests.filter((x) => x.side === 'left' && x.pair && has(x.pair))) {
-      const p = TEST[t.pair!], L = entries[t.key].value, R = entries[p.key].value;
+      const p = BY_KEY[t.pair!], L = entries[t.key].value, R = entries[p.key].value;
       const base = t.name.replace(/ \(left\)$/, '');
       if (t.domain === 'power') {
-        const lsi = (Math.min(L, R) / Math.max(L, R)) * 100, weak = L < R ? 'left' : 'right';
+        const lsi = (Math.min(L, R) / Math.max(L, R)) * 100, weak = (t.higher ? L < R : L > R) ? 'left' : 'right';
         refKeys.add('parkinson21');
         findings.push({
           key: `${t.key}_lsi`, label: `${base}: left–right balance`, value: `${lsi.toFixed(0)}% (weaker: ${L === R ? 'neither' : weak})`,
@@ -261,12 +264,12 @@ export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Reco
         });
         refKeys.add('kotsifaki21');
       } else {
-        const diff = Math.abs(L - R), noise = t.noise.abs ?? 0, tight = L < R ? 'left' : 'right';
+        const diff = Math.abs(L - R), noise = Number((t.noise.abs ?? ((t.noise.pct ?? 0) / 100) * Math.max(Math.abs(L), Math.abs(R))).toFixed(t.dp)), tight = (t.higher ? L < R : L > R) ? 'left' : 'right';
         findings.push({
           key: `${t.key}_sym`, label: `${base}: left–right difference`, value: `${diff.toFixed(t.dp)}${t.unit === '°' ? '°' : ` ${t.unit}`} (L ${fmt(t, L)} · R ${fmt(p, R)})`,
           target: `≤ ${noise}${t.unit === '°' ? '°' : ` ${t.unit}`} (within measurement error)`, basis: t.noise.basis, status: diff <= noise ? 'good' : 'fair',
           why: 'Differences smaller than the test’s measurement error are not real differences. Larger ones are worth working on, on the tighter side.', ref: t.noise.ref,
-          strength: `${base}: both sides match.`, improve: `${base}: the ${tight} side is ${diff.toFixed(t.dp)}${t.unit === '°' ? '°' : ` ${t.unit}`} tighter; do extra mobility on that side.`,
+          strength: `${base}: both sides match.`, improve: t.domain === 'mobility' ? `${base}: the ${tight} side is ${diff.toFixed(t.dp)}${t.unit === '°' ? '°' : ` ${t.unit}`} tighter; do extra mobility on that side.` : `${base}: the ${tight} side is ${diff.toFixed(t.dp)}${t.unit === '°' ? '°' : ` ${t.unit}`} behind; add extra work on that side.`,
           exercises: t.exercises,
         });
         refKeys.add(t.noise.ref);
@@ -365,7 +368,7 @@ export function evaluate(entries: Record<string, Entry>, ctx: Ctx, history: Reco
     out.push({
       domain: d.key, name: d.name, results, findings, score, band: bandOf(score), pros, cons, research, program,
       headline_metric: ht ? { label: ht.short, value: Number(entries[ht.key].value.toFixed(ht.dp)), unit: ht.unit } : null,
-      refs: [...refKeys].filter((k) => REFS[k]).map((k) => ({ key: k, text: REFS[k] })),
+      refs: [...refKeys].filter((k) => REF[k]).map((k) => ({ key: k, text: REF[k] })),
       limits: [...new Set([...limits, 'This is a fitness profile, not a medical assessment. See a physiotherapist or doctor for pain or injury.'])],
     });
   }
