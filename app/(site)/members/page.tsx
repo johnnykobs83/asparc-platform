@@ -40,6 +40,16 @@ export default async function MembersHome() {
       </Section>
 
       <Section tone="mist">
+        {member.access_training && (
+          <a href="/members/training" className="group card mb-5 flex flex-col gap-4 overflow-hidden border-royal/40 p-7 transition hover:-translate-y-1 hover:border-royal sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="eyebrow mb-1 text-royal">Training IQ</p>
+              <h2 className="text-3xl uppercase leading-tight">My Training</h2>
+              <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">Today&apos;s session with exercise pictures and instructions, log your sets, activity and measurements, and your nutrition targets.</p>
+            </div>
+            <span className="btn-primary shrink-0">Open my program →</span>
+          </a>
+        )}
         {pages.length > 0 && (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {pages.map((p) => (

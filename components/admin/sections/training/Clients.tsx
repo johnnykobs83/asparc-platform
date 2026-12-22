@@ -8,6 +8,7 @@ import { Badge, Button, DataTable, Drawer, ErrorNote, Loading, Notice, Panel, us
 import { ProgramEditor, structureOf } from './Programs';
 import { useExerciseMap } from './Sessions';
 import { WorkoutLogView } from './LogView';
+import { topSet, type LogEntry } from '@/lib/training/logs';
 
 const errText = (e: unknown) => {
   if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) return Object.values(e.fields).join(' ');
@@ -219,6 +220,8 @@ function AssignmentDrawer({ id, onClose, onChanged }: { id: string; onClose: () 
             )}
           </section>
 
+          <ProgressTable logs={data.logs} />
+
           {data.health_visible ? (
             <>
               <section>
@@ -337,5 +340,42 @@ function GroupDrawer({ group, clients, onClose, onSaved }: { group: TrainingGrou
         </div>
       </div>
     </Drawer>
+  );
+}
+
+/** Top set per resistance exercise across the logged sessions (oldest → newest). */
+function ProgressTable({ logs }: { logs: WorkoutLog[] }) {
+  const rows = useMemo(() => {
+    const by = new Map<string, { name: string; sets: { date: string; text: string }[] }>();
+    for (const l of [...logs].sort((a, b) => a.performed_on.localeCompare(b.performed_on)))
+      for (const e of l.entries as LogEntry[]) {
+        if (e.category !== 'resistance' || !e.done) continue;
+        const t = topSet(e.rows);
+        if (!t) continue;
+        const r = by.get(e.exercise_id) ?? { name: e.name, sets: [] };
+        r.sets.push({ date: l.performed_on, text: `${t.weight_kg} kg${t.reps != null ? ` × ${t.reps}` : ''}` });
+        by.set(e.exercise_id, r);
+      }
+    return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [logs]);
+  if (!rows.length) return null;
+  return (
+    <section>
+      <h3 className="mb-2 font-semibold">Progress · top set per exercise</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-xs">
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r.name}>
+                <td className="py-1.5 pr-3 font-medium">{r.name}</td>
+                {r.sets.slice(-6).map((x, i) => (
+                  <td key={i} className="py-1.5 pr-3 tabular-nums"><span className="block">{x.text}</span><span className="text-muted">{fmtDate(x.date, false).replace(/ \d{4}$/, '')}</span></td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
