@@ -6,6 +6,7 @@ import { describePrescription, type Block, type Prescription } from '@/lib/train
 import { ApiError, api, useApi } from '../../api';
 import { Button, Empty, ErrorNote, Loading, Panel, useToast } from '../../ui';
 import { BlockEditor } from './BlockEditor';
+import { AssignDrawer } from './Programs';
 import type { ExerciseView } from './Library';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
@@ -19,10 +20,11 @@ export function useExerciseMap() {
 }
 
 /** Saved session templates, and the Training Block Builder to make or edit one. */
-export function SessionsTab() {
+export function SessionsTab({ onAssigned }: { onAssigned?: () => void }) {
   const { data, error, loading, reload } = useApi<{ sessions: TrainingSession[] }>('/api/admin/training/sessions');
   const lib = useExerciseMap();
   const [editing, setEditing] = useState<TrainingSession | 'new' | null>(null);
+  const [assigning, setAssigning] = useState<TrainingSession | null>(null);
   const { toast, toastNode } = useToast();
 
   if (editing)
@@ -56,17 +58,34 @@ export function SessionsTab() {
           const n = blocks.reduce((t, b) => t + b.items.length, 0);
           const mins = sessionMinutes(blocks);
           return (
-            <button key={s.id} type="button" onClick={() => setEditing(s)} className="rounded-xl border border-line bg-white p-4 text-left hover:border-royal">
-              <p className="font-semibold">{s.name}</p>
-              <p className="mt-1 text-xs text-muted">
-                {blocks.length} block{blocks.length === 1 ? '' : 's'} · {n} exercise{n === 1 ? '' : 's'}
-                {mins ? ` · ${mins} min` : ''}
-              </p>
-              <p className="mt-2 line-clamp-2 text-sm text-muted">{blocks.map((b) => b.name).join(' → ')}</p>
-            </button>
+            <div key={s.id} className="rounded-xl border border-line bg-white p-4">
+              <button type="button" onClick={() => setEditing(s)} className="w-full text-left">
+                <p className="font-semibold hover:text-royal">{s.name}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {blocks.length} block{blocks.length === 1 ? '' : 's'} · {n} exercise{n === 1 ? '' : 's'}
+                  {mins ? ` · ${mins} min` : ''}
+                </p>
+                <p className="mt-2 line-clamp-2 text-sm text-muted">{blocks.map((b) => b.name).join(' → ')}</p>
+              </button>
+              <div className="mt-3 flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(s)}>Open</Button>
+                <Button size="sm" variant="secondary" onClick={() => setAssigning(s)}>Assign</Button>
+              </div>
+            </div>
           );
         })}
       </div>
+      {assigning && (
+        <AssignDrawer
+          session={assigning}
+          onClose={() => setAssigning(null)}
+          onDone={(msg) => {
+            setAssigning(null);
+            toast(msg);
+            onAssigned?.();
+          }}
+        />
+      )}
     </Panel>
   );
 }

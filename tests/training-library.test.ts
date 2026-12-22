@@ -12,7 +12,7 @@ type Ex = { id: string; slug: string; name: string; category: string; is_custom:
 const list = async (q = '', role: 'owner' | 'manager' | 'staff' = 'staff') => (await (await exGET(req(`/api/admin/training/exercises${q}`, { cookie: await adminCookie(role) }))).json()) as { exercises: Ex[] };
 const patch = async (id: string, body: unknown, role: 'owner' | 'manager' | 'staff' = 'staff') => exPATCH(req(`/api/admin/training/exercises/${id}`, { method: 'PATCH', body, cookie: await adminCookie(role) }), ctx(id));
 
-describe('BODYBUILD IQ – exercise library', () => {
+describe('Training IQ – exercise library', () => {
   beforeEach(() => freshDb());
 
   it('starts with the ASPARC starter library, once', async () => {

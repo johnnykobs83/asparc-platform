@@ -1,5 +1,5 @@
 /**
- * BODYBUILD IQ – original exercise illustrations.
+ * Training IQ – original exercise illustrations.
  *
  * A simple ASPARC-blue figure drawn from joint angles (forward kinematics), in a side or
  * front view, with the equipment around it. Each exercise has a start and a finish pose

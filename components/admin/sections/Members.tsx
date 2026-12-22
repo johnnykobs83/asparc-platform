@@ -17,6 +17,7 @@ interface Member {
   access_warmup: boolean;
   access_downloads: boolean;
   access_biomech: boolean;
+  access_training?: boolean;
   active: boolean;
   password_set_at: string | null;
   invite_expires_at: string | null;
@@ -44,11 +45,12 @@ const STATE: Record<State, [string, 'green' | 'blue' | 'amber' | 'neutral']> = {
   link_expired: ['Invite expired', 'amber'],
   switched_off: ['Switched off', 'neutral'],
 };
-const ACCESS: [keyof Pick<Member, 'access_hub' | 'access_warmup' | 'access_biomech' | 'access_downloads'>, string][] = [
+const ACCESS: [keyof Pick<Member, 'access_hub' | 'access_warmup' | 'access_biomech' | 'access_downloads' | 'access_training'>, string][] = [
   ['access_hub', 'Hub'],
   ['access_warmup', 'Warm-Up'],
   ['access_biomech', 'Biomechanics'],
   ['access_downloads', 'Downloads'],
+  ['access_training', 'Training IQ'],
 ];
 
 /** Members area: who can sign in to /members, their access, and the resources themselves. */
@@ -261,6 +263,7 @@ function Fields({ m, errors }: { m?: Member; errors: Record<string, string> }) {
           <label className="flex items-center gap-2"><input type="checkbox" name="access_warmup" defaultChecked={m?.access_warmup ?? true} /> ASPARC Warm-Up</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="access_biomech" defaultChecked={m?.access_biomech ?? true} /> Biomechanics Lab + videos</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="access_downloads" defaultChecked={m?.access_downloads ?? true} /> Poster downloads</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="access_training" defaultChecked={m?.access_training ?? false} /> Training IQ (their program and workout log)</label>
         </div>
       </fieldset>
       <div>
@@ -286,6 +289,7 @@ function readFields(form: HTMLFormElement) {
     access_warmup: fd.get('access_warmup') === 'on',
     access_downloads: fd.get('access_downloads') === 'on',
     access_biomech: fd.get('access_biomech') === 'on',
+    access_training: fd.get('access_training') === 'on',
     notes: s('notes') || null,
   };
 }

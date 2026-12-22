@@ -729,7 +729,7 @@ export interface Member {
   access_warmup: boolean;
   access_downloads: boolean;
   access_biomech: boolean;
-  /** BODYBUILD IQ: the client's training program in the Members area (migration 000027). */
+  /** Training IQ: the client's training program in the Members area (migration 000027). */
   access_training?: boolean;
   /** The client record this login belongs to (migration 000027). */
   customer_id?: Uuid | null;
@@ -974,7 +974,7 @@ export interface PerfTeam {
   created_at: Iso;
   updated_at: Iso;
 }
-// ------------------------------------------------------------------ BODYBUILD IQ (training)
+// ------------------------------------------------------------------ Training IQ (training)
 
 export const EXERCISE_CATEGORIES = ['resistance', 'running', 'conditioning', 'plyometric', 'mobility_rehab'] as const;
 export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number];

@@ -15,7 +15,7 @@ async function ids() {
   return { mob: by('dynamic-mobility'), acc: by('acceleration-runs'), maxv: by('max-velocity-runs'), sprint: by('sprint-intervals'), bike: by('assault-bike-intervals') };
 }
 
-describe('BODYBUILD IQ – Training Block Builder', () => {
+describe('Training IQ – Training Block Builder', () => {
   beforeEach(() => freshDb());
 
   it('saves a session of named blocks with typed prescriptions, reusable as a template', async () => {

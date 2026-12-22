@@ -1,5 +1,5 @@
 -- =====================================================================
--- ASPARC platform – BODYBUILD IQ (training module)
+-- ASPARC platform – Training IQ (training module)
 --
 -- Exercise library, Training Block Builder sessions, programs and who
 -- they are assigned to, workout and activity logs (prescribed vs actual),

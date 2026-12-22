@@ -60,6 +60,8 @@ export const MemberInput = z
     access_warmup: z.boolean().default(true),
     access_downloads: z.boolean().default(true),
     access_biomech: z.boolean().default(true),
+    /** Training IQ: their program and workout logging. Off unless a coach switches it on. */
+    access_training: z.boolean().default(false),
     notes: opt(1000),
   })
   .superRefine((v, ctx) => {
@@ -79,6 +81,7 @@ export const MemberPatch = z
     access_warmup: z.boolean(),
     access_downloads: z.boolean(),
     access_biomech: z.boolean(),
+    access_training: z.boolean(),
     active: z.boolean(),
     notes: opt(1000),
   })
@@ -156,7 +159,9 @@ export async function createMember(input: MemberInput): Promise<Member> {
   if (await repo.findOne('members', { email: input.email })) {
     throw new HttpError(409, 'Someone with that email already has a member account.', { email: 'Already a member' });
   }
-  return repo.insert('members', { ...input, athlete_name: input.is_guardian ? input.athlete_name : null });
+  // Linked to their client record (same email) so their Training IQ program shows up.
+  const customer = await repo.findOne('customers', { email: input.email }).catch(() => null);
+  return repo.insert('members', { ...input, athlete_name: input.is_guardian ? input.athlete_name : null, customer_id: customer?.id ?? null });
 }
 
 export async function updateMember(id: string, patch: z.infer<typeof MemberPatch>): Promise<Member> {
@@ -171,6 +176,9 @@ export async function updateMember(id: string, patch: z.infer<typeof MemberPatch
   const athlete = patch.athlete_name !== undefined ? patch.athlete_name : current.athlete_name;
   if (guardian && !athlete) throw new HttpError(422, "Enter the player's name", { athlete_name: "Enter the player's name" });
   const next: Partial<Member> = { ...patch, athlete_name: guardian ? athlete : null };
+  // Keep the link to their client record in step with their email (Training IQ).
+  if (patch.email && patch.email !== current.email) next.customer_id = (await repo.findOne('customers', { email: patch.email }).catch(() => null))?.id ?? null;
+  else if (!current.customer_id && patch.access_training) next.customer_id = (await repo.findOne('customers', { email: current.email }).catch(() => null))?.id ?? null;
   // Switching someone off also kills any unused link.
   if (patch.active === false) Object.assign(next, { invite_nonce: null, invite_expires_at: null });
   return (await repo.update('members', id, next))!;

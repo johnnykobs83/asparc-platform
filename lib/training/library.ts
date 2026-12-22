@@ -8,7 +8,7 @@ import { CATEGORY, forCategory, Prescription } from './prescription';
 import { STARTER_EXERCISES } from './seed';
 
 /**
- * The organisation's exercise library (BODYBUILD IQ).
+ * The organisation's exercise library (Training IQ).
  *
  * Starts with ASPARC's starter library (lib/training/seed.ts); coaches add their own
  * exercises, upload photos and videos, and edit any entry. Built-in exercises are
@@ -16,7 +16,7 @@ import { STARTER_EXERCISES } from './seed';
  */
 
 export const isMissingTrainingTable = (e: unknown) => /exercises|training_|workout_logs|activity_logs|nutrition_targets|body_measurements/.test(String(e)) && /PGRST205|42P01|does not exist|schema cache/i.test(String(e));
-export const NOT_READY = 'BODYBUILD IQ needs one database update first. Ask Claude to apply the BODYBUILD IQ migration.';
+export const NOT_READY = 'Training IQ needs one database update first. Ask Claude to apply the Training IQ migration.';
 
 /** Add any starter exercise the library doesn't have yet (by slug). Archived ones stay archived. Returns the library. */
 export async function ensureStarterLibrary(): Promise<Exercise[]> {

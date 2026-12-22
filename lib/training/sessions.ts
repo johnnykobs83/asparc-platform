@@ -5,7 +5,7 @@ import { HttpError } from '../http/respond';
 import { Blocks, describePrescription, forCategory, newId, type Block, type Prescription } from './prescription';
 
 /**
- * Training Block Builder (BODYBUILD IQ): a session is a list of named blocks (warm-up,
+ * Training Block Builder (Training IQ): a session is a list of named blocks (warm-up,
  * acceleration, conditioning…), each with a duration, coaching instructions and
  * ordered exercises with their prescription. Sessions are saved as reusable templates
  * and copied into programs.

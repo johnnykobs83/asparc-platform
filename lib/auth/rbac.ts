@@ -12,7 +12,7 @@ import type { Role } from '../db/types';
  * Members area: everyone sees who has access; owners and managers add, invite and switch people off.
  * Movement Analysis: every staff member can use the phone tool (videos stay on the device).
  * Performance Testing: every staff member runs sessions, enters results and shares reports; deleting is owner-only (data:delete).
- * BODYBUILD IQ (training): every staff member coaches – builds sessions and programs, assigns
+ * Training IQ (training): every staff member coaches – builds sessions and programs, assigns
  * them and adds exercises; owners and managers archive library exercises and change nutrition
  * targets ('training:manage'). Measurements follow the health rule ('clients:health' or the
  * client's own coach on that assignment).

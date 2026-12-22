@@ -3,7 +3,7 @@ import type { Prescription } from './prescription';
 
 /**
  * The starter exercise library ASPARC ships with: every exercise in PROJECT 43 → 44,
- * the running, conditioning, plyometric and mobility/rehab types the BODYBUILD IQ
+ * the running, conditioning, plyometric and mobility/rehab types the Training IQ
  * addendum lists, and the exercises the Performance Testing programs already use.
  *
  * Instructions and cues are original ASPARC wording. Rehab entries are exercise-based

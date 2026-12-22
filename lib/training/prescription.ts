@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { EXERCISE_CATEGORIES, type ExerciseCategory } from '../db/types';
 
 /**
- * Exercise prescription for BODYBUILD IQ.
+ * Exercise prescription for Training IQ.
  *
  * Each exercise category uses its own set of fields, so the builder only shows
  * what applies: sets × reps × weight for resistance work, distance, % max speed
