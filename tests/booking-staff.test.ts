@@ -58,7 +58,7 @@ describe('Staff add a booking on the schedule', () => {
 
   it('applies a discount entered when booking', async () => {
     const { p, s60 } = await setup();
-    await add({ practitioner_id: p.id, service_id: s60.id, date: DAY, minutes: 600, full_name: 'Member', email: 'member@example.com', price_cents: 8000 });
+    await add({ practitioner_id: p.id, service_id: s60.id, date: DAY, minutes: 600, full_name: 'Member', email: 'member@example.com', price_cents: 8000, price_note: 'Club member' });
     const row = (await (await apptGET(req('/api/admin/appointments', { cookie: await adminCookie('staff') }))).json()).appointments[0];
     assert.deepEqual([row.list_price_cents, row.final_price_cents, row.charge_cents], [14500, 8000, 8000]);
   });
@@ -144,7 +144,7 @@ describe('Customer emails when the schedule changes', () => {
     assert.match(mail(calls[n]).subject, /price updated/);
     assert.match(mail(calls[n]).text, /Price: \$80/);
     assert.ok(!/Club member/.test(mail(calls[n]).text), 'the internal reason is not sent to the customer');
-    assert.equal((await (await patch(a.id, { price: { final_price_cents: 8000 } })).json()).customer_email, null); // unchanged price: no email
+    assert.equal((await (await patch(a.id, { price: { final_price_cents: 8000, note: 'Club member' } })).json()).customer_email, null); // unchanged price: no email
     assert.equal((await (await patch(a.id, { status: 'cancelled' })).json()).customer_email, 'sent');
     assert.match(mail(calls[n + 1]).subject, /has been cancelled/);
     assert.equal((await (await patch(a.id, { status: 'completed' })).json().catch(() => ({}))).customer_email ?? null, null);

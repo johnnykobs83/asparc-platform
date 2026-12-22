@@ -156,6 +156,6 @@ describe('Booking payments and revenue reports', () => {
     assert.equal(bucketLabel('month', '2026-12'), 'Dec 2026');
     assert.equal(bucketLabel('week', '2026-12-21'), 'Week of Mon 21 Dec');
     assert.deepEqual(defaultRange('month', '2026-12-22'), { from: '2026-01-01', to: '2026-12-22' });
-    assert.deepEqual(defaultRange('fy', '2026-12-22'), { from: '2023-07-01', to: '2026-12-22' });
+    assert.deepEqual(defaultRange('fy', '2026-12-22'), { from: '2024-07-01', to: '2026-12-22' }, 'three financial years: FY25, FY26 and this one');
   });
 });
