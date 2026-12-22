@@ -8,6 +8,7 @@ import { listKnowledge, listServices } from '../kb/service';
 import { notify } from '../notifications/service';
 import { addDays, formatMelbourne, melbourneDate, offsetMinutes } from '../time/melbourne';
 import { sendIntakeIfDue } from '../clients/intake';
+import { blockAt, blocksByPractitioner, type Block } from './time-off';
 
 /**
  * Online self-service bookings.
@@ -139,10 +140,14 @@ async function confirmedAppointments(practitionerId: string): Promise<Appointmen
 }
 
 /** Free start times for one practitioner on one Melbourne calendar day. */
-export function slotsForDay(ymd: string, durationMinutes: number, practitioner: Practitioner, appointments: Appointment[], nowMs: number): Slot[] {
+export function slotsForDay(ymd: string, durationMinutes: number, practitioner: Practitioner, appointments: Appointment[], nowMs: number, timeOff: Block[] = []): Slot[] {
   const windows = normaliseWeeklyHours(practitioner.weekly_hours)[String(weekdayOf(ymd))] ?? [];
   const earliest = nowMs + BOOKING_RULES.minNoticeMinutes * 60000;
-  const busy = appointments.filter((a) => a.status === 'confirmed').map((a) => [Date.parse(a.starts_at), Date.parse(a.blocked_until)] as const);
+  // Booked times and time off (leave, sick days, clinic closures) are both unavailable.
+  const busy = [
+    ...appointments.filter((a) => a.status === 'confirmed').map((a) => [Date.parse(a.starts_at), Date.parse(a.blocked_until)] as const),
+    ...timeOff.map((b) => [b.start, b.end] as const),
+  ];
   const out: Slot[] = [];
   for (const w of windows) {
     for (let t = w.start; t + durationMinutes <= w.end; t += BOOKING_RULES.slotStepMinutes) {
@@ -176,12 +181,13 @@ export async function getAvailability(serviceId: string, fromYmd: string | null,
   const chosen = all.filter((p) => service.practitioners.some((sp) => sp.id === p.id) && (!practitionerId || p.id === practitionerId));
   const appts = new Map<string, Appointment[]>();
   for (const p of chosen) appts.set(p.id, await confirmedAppointments(p.id));
+  const off = await blocksByPractitioner(chosen, new Date(nowMs - 86400_000).toISOString());
 
   const out: Availability['days'] = [];
   for (let i = 0; i < count; i++) {
     const date = addDays(from, i);
     if (date > lastDate) break;
-    const slots = chosen.flatMap((p) => slotsForDay(date, service.duration_minutes, p, appts.get(p.id) ?? [], nowMs)).sort((a, b) => a.start.localeCompare(b.start));
+    const slots = chosen.flatMap((p) => slotsForDay(date, service.duration_minutes, p, appts.get(p.id) ?? [], nowMs, off.get(p.id) ?? [])).sort((a, b) => a.start.localeCompare(b.start));
     out.push({ date, slots });
   }
   return { service, from, days: out, rules: { minNoticeMinutes: BOOKING_RULES.minNoticeMinutes, horizonDays: BOOKING_RULES.horizonDays, lastDate } };
@@ -309,9 +315,10 @@ export async function createBooking(raw: unknown, nowMs = Date.now(), opts: { at
 
   // Re-derive availability on the server: the requested start must be a slot that is really free right now.
   const candidates = (await listActivePractitioners()).filter((p) => service.practitioners.some((sp) => sp.id === p.id) && (!b.practitioner_id || p.id === b.practitioner_id));
+  const off = await blocksByPractitioner(candidates, new Date(nowMs - 86400_000).toISOString());
   let practitioner: Practitioner | null = null;
   for (const p of candidates) {
-    const free = slotsForDay(ymd, service.duration_minutes, p, await confirmedAppointments(p.id), nowMs);
+    const free = slotsForDay(ymd, service.duration_minutes, p, await confirmedAppointments(p.id), nowMs, off.get(p.id) ?? []);
     if (free.some((s) => Date.parse(s.start) === startMs)) {
       practitioner = p;
       break;
@@ -427,6 +434,9 @@ export async function moveAppointment(id: string, ymd: string, minutes: number):
   if (others.some((a) => Date.parse(a.starts_at) < blockedMs && Date.parse(a.blocked_until) > startMs)) {
     throw new BookingError(409, 'That time overlaps another booking for this practitioner.');
   }
+  const who = await repo.get('practitioners', current.practitioner_id);
+  const away = who ? blockAt((await blocksByPractitioner([who])).get(who.id) ?? [], startMs, endMs) : null;
+  if (away) throw new BookingError(409, `${who!.name} is marked as away then (${away.why}). Remove that time off first if the booking should go ahead.`);
   try {
     return await repo.update('appointments', id, { starts_at: new Date(startMs).toISOString(), ends_at: new Date(endMs).toISOString(), blocked_until: new Date(blockedMs).toISOString() });
   } catch (e) {

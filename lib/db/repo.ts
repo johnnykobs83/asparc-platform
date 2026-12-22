@@ -157,6 +157,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   clients: { kind: 'club', abn: null, contact_name: null, billing_email: null, phone: null, stripe_customer_id: null, status: 'active', notes: null },
   client_agreements: { agreed_value_cents: null, end_date: null, payment_terms_days: 14, inclusions: null, status: 'active' },
   client_invoices: { agreement_id: null, gst_cents: 0, amount_paid_cents: 0, paid_on: null, method: null, status: 'open', stripe_invoice_id: null, hosted_invoice_url: null, notes: null },
+  practitioner_time_off: { practitioner_id: null, all_day: true, reason: 'leave', note: null, created_by: null },
   appointments: { service_id: null, status: 'confirmed', notes: null, cancel_reason: null, source: 'website', price_cents: null, final_price_cents: null, price_note: null, series_id: null },
   movement_analyses: {
     customer_id: null, athlete_email: null, duration_s: 0, quality: 0, summary: {}, moments: [], rubric: {}, narrative: {}, score: null, band: 'Not rated',
@@ -206,6 +207,7 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'academy_registrations',
   'practitioners',
   'appointments',
+  'practitioner_time_off',
   'staff_members',
   'work_locations',
   'planner_jobs',

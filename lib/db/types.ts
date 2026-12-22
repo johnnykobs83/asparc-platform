@@ -359,6 +359,29 @@ export interface Practitioner {
   updated_at: Iso;
 }
 
+/** Time off for a practitioner – or the whole clinic when practitioner_id is null (migration 000024). */
+export const TIME_OFF_REASONS = ['leave', 'sick', 'training', 'personal', 'public_holiday', 'other'] as const;
+export const TIME_OFF_LABELS: Record<(typeof TIME_OFF_REASONS)[number], string> = {
+  leave: 'Annual leave',
+  sick: 'Sick',
+  training: 'Training / course',
+  personal: 'Personal',
+  public_holiday: 'Public holiday / clinic closed',
+  other: 'Other',
+};
+export interface PractitionerTimeOff {
+  id: Uuid;
+  practitioner_id: Uuid | null;
+  starts_at: Iso;
+  ends_at: Iso;
+  all_day: boolean;
+  reason: (typeof TIME_OFF_REASONS)[number];
+  note: string | null;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
 export interface Appointment {
   id: Uuid;
   practitioner_id: Uuid;
@@ -999,6 +1022,7 @@ export interface PerfReport {
 }
 
 export interface Tables {
+  practitioner_time_off: PractitionerTimeOff;
   customers: Customer;
   academy_sessions: AcademySession;
   academy_enrolments: AcademyEnrolment;

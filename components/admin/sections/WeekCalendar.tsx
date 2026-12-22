@@ -16,6 +16,14 @@ export interface CalendarAppointment {
   charge_cents?: number | null;
   customer: { full_name: string; email: string | null; phone: string | null } | null;
 }
+/** Time off shown greyed out on the calendar (practitioner_id null = whole clinic). */
+export interface CalendarTimeOff {
+  id: string;
+  practitioner_id: string | null;
+  starts_at: string;
+  ends_at: string;
+  reason_label: string;
+}
 export interface CalendarPractitioner {
   id: string;
   name: string;
@@ -80,7 +88,9 @@ export function WeekCalendar({
   onSelect,
   onMove,
   onAdd,
+  timeOff = [],
 }: {
+  timeOff?: CalendarTimeOff[];
   appointments: CalendarAppointment[];
   practitioners: CalendarPractitioner[];
   onSelect: (a: CalendarAppointment) => void;
@@ -285,6 +295,34 @@ export function WeekCalendar({
                     );
                   }),
                 )}
+                {timeOff
+                  .filter((t) => t.practitioner_id === null || people.some((p) => p.id === t.practitioner_id))
+                  .map((t) => {
+                    const s0 = melbourneLocal(t.starts_at);
+                    const e0 = melbourneLocal(t.ends_at);
+                    if (s0.ymd > d || e0.ymd < d || (e0.ymd === d && e0.minutes === 0)) return null;
+                    const top = Math.max(from, s0.ymd < d ? from : s0.minutes);
+                    const bottom = Math.min(to, e0.ymd > d ? to : e0.minutes);
+                    if (bottom <= top) return null;
+                    const k = t.practitioner_id === null ? 0 : strip(t.practitioner_id);
+                    const who = t.practitioner_id === null ? 'Clinic closed' : people.find((p) => p.id === t.practitioner_id)?.name ?? 'Away';
+                    return (
+                      <div
+                        key={`off-${t.id}-${d}`}
+                        className="pointer-events-none absolute z-[1] overflow-hidden border-l-2 border-charcoal/40 px-1 py-0.5 text-[10px] font-semibold leading-tight text-charcoal/70"
+                        title={`${who}: ${t.reason_label}`}
+                        style={{
+                          top: y(top),
+                          height: y(bottom) - y(top),
+                          left: t.practitioner_id === null ? 0 : `${(k * 100) / n}%`,
+                          width: t.practitioner_id === null ? '100%' : `${100 / n}%`,
+                          background: 'repeating-linear-gradient(135deg, rgba(16,24,32,0.10) 0 6px, rgba(16,24,32,0.03) 6px 12px)',
+                        }}
+                      >
+                        {who === 'Clinic closed' ? 'Closed' : 'Away'} · {t.reason_label}
+                      </div>
+                    );
+                  })}
                 {hours.map((h) => (
                   <div key={h} className="absolute inset-x-0 border-t border-line/70" style={{ top: y(h) }} />
                 ))}

@@ -7,6 +7,7 @@ import { listKnowledge } from '../kb/service';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../time/melbourne';
 import { BookingError, dollars, insertAppointment, isOverlapError, melbourneLocalToUtc, updateAppointmentStatus, whenText } from './service';
+import { blockAt, blocksByPractitioner } from './time-off';
 import { sendIntakeIfDue } from '../clients/intake';
 
 /**
@@ -201,11 +202,15 @@ export async function createStaffBooking(raw: unknown, staffEmail: string): Prom
     return { date, startMs, endMs, blockedMs: endMs + practitioner.buffer_minutes * 60000 };
   });
   const clashes = (x: { startMs: number; blockedMs: number }) => others.some((a) => Date.parse(a.starts_at) < x.blockedMs && Date.parse(a.blocked_until) > x.startMs);
+  // Time off (leave, sick days, clinic closures) can't be booked over either.
+  const off = (await blocksByPractitioner([practitioner])).get(practitioner.id) ?? [];
+  const awayAt = (x: { startMs: number; endMs: number }) => blockAt(off, x.startMs, x.endMs);
   const OVERLAP = 'That time overlaps another booking for this practitioner.';
   if (!b.repeat && clashes(slots[0])) throw new BookingError(409, OVERLAP);
-  const free = slots.filter((x) => !clashes(x));
-  const skipped = slots.filter((x) => clashes(x)).map((x) => ({ date: x.date, reason: 'Already booked at that time' }));
-  if (!free.length) throw new BookingError(409, 'Every one of those times overlaps another booking for this practitioner.');
+  if (!b.repeat && awayAt(slots[0])) throw new BookingError(409, `${practitioner.name} is marked as away then (${awayAt(slots[0])!.why}). Remove that time off first if the booking should go ahead.`);
+  const free = slots.filter((x) => !clashes(x) && !awayAt(x));
+  const skipped = slots.filter((x) => clashes(x) || awayAt(x)).map((x) => ({ date: x.date, reason: clashes(x) ? 'Already booked at that time' : `Away – ${awayAt(x)!.why}` }));
+  if (!free.length) throw new BookingError(409, 'Every one of those times overlaps another booking or time off for this practitioner.');
 
   const listPrice = service && service.price_status !== 'on_enquiry' ? service.price_cents : null;
   const customer = await upsertStaffCustomer(b);

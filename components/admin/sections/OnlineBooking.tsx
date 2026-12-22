@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, fmtDate, label, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorNote, KV, Loading, Notice, Panel, useToast } from '../ui';
 import { clockLabel, melbourneLocal, money, PRACTITIONER_COLOURS, practitionerColours, WeekCalendar } from './WeekCalendar';
+import { TimeOffPanel, type TimeOffRow } from './TimeOff';
 
 type Can = (p: string) => boolean;
 type Hours = Record<string, { start: number; end: number }[]>;
@@ -84,6 +85,12 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
   const practitioners = useApi<{ ready: boolean; practitioners: PractitionerRow[] }>('/api/admin/practitioners');
   const appointments = useApi<{ ready: boolean; email_ready?: boolean; appointments: AppointmentRow[] }>('/api/admin/appointments');
   const services = useApi<{ services: ServiceRow[] }>('/api/admin/services');
+  const timeOff = useApi<{ ready: boolean; time_off: TimeOffRow[] }>('/api/admin/time-off');
+  // Moving or cancelling a booking can clear a time-off clash: refresh the list with the bookings.
+  const reloadTimeOff = timeOff.reload;
+  useEffect(() => {
+    if (appointments.data) void reloadTimeOff();
+  }, [appointments.data, reloadTimeOff]);
   const staffList = useApi<{ staff: { id: string; full_name: string; active: boolean }[] }>(can('services:write') ? '/api/admin/planner/staff' : null);
   const [editing, setEditing] = useState<{ id: string | null; draft: Omit<PractitionerRow, 'id'> } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -329,7 +336,7 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
         <Button size="sm" variant={view === 'week' ? 'primary' : 'secondary'} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week calendar</Button>
         <Button size="sm" variant={view === 'list' ? 'primary' : 'secondary'} aria-pressed={view === 'list'} onClick={() => setView('list')}>List</Button>
       </div>
-      {view === 'week' && <WeekCalendar appointments={appointments.data?.appointments ?? []} practitioners={list} onSelect={(a) => setSelectedId(a.id)} onMove={can('bookings:write') ? move : undefined} onAdd={can('bookings:write') ? startAdd : undefined} />}
+      {view === 'week' && <WeekCalendar appointments={appointments.data?.appointments ?? []} timeOff={timeOff.data?.time_off ?? []} practitioners={list} onSelect={(a) => setSelectedId(a.id)} onMove={can('bookings:write') ? move : undefined} onAdd={can('bookings:write') ? startAdd : undefined} />}
       {view === 'list' && <DataTable
         rows={rows}
         initialSort={{ key: 'when', dir: show === 'upcoming' ? 'asc' : 'desc' }}
@@ -386,6 +393,18 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
           </ul>
         )}
       </Panel>
+
+      <TimeOffPanel
+        rows={timeOff.data?.time_off ?? []}
+        ready={timeOff.data?.ready ?? true}
+        practitioners={list.map((p) => ({ id: p.id, name: p.name, active: p.active }))}
+        canWrite={can('bookings:write')}
+        reload={async () => {
+          await Promise.all([timeOff.reload(), appointments.reload()]);
+        }}
+        toast={toast}
+        onOpenBooking={(id) => setSelectedId(id)}
+      />
 
       <Drawer open={Boolean(adding)} onClose={() => setAdding(null)} title="Add a booking">
         {adding && (
