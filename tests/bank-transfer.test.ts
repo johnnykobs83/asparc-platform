@@ -51,8 +51,8 @@ describe('Bank transfer / PayID for payments over $200', () => {
     await payable(SIX_WEEK);
     assert.equal((await startService({})).status, 409, 'off by default');
     assert.equal((await saveSettings(SETTINGS, 'manager')).status, 403);
-    assert.equal((await saveSettings({ ...SETTINGS, payid: '' })).status, 400, 'cannot switch on without a PayID');
-    assert.equal((await saveSettings({ ...SETTINGS, bsb: '063-000' })).status, 400, 'BSB needs the account number too');
+    assert.equal((await saveSettings({ ...SETTINGS, payid: '' })).status, 422, 'cannot switch on without a PayID');
+    assert.equal((await saveSettings({ ...SETTINGS, bsb: '063-000' })).status, 422, 'BSB needs the account number too');
     await switchOn();
     const g = (await (await transfersGET(req('/api/admin/bank-transfers', { cookie: await adminCookie('manager') }))).json()) as { live: boolean; settings: { payid: string } };
     assert.equal(g.live, true);
@@ -63,7 +63,7 @@ describe('Bank transfer / PayID for payments over $200', () => {
     const six = await payable(SIX_WEEK);
     assert.equal(payUrl(six), `/pay/${SIX_WEEK}`);
     assert.equal(payUrl({ ...six, price_cents: 20000 }), 'https://buy.stripe.com/test_link', 'exactly $200 is not over $200');
-    const massage = await payable('remedial-massage-60');
+    const massage = await payable('remedial-massage-60', { price_status: 'approved', price_cents: 14500 });
     assert.equal(payUrl(massage), 'https://buy.stripe.com/test_link');
   });
 
