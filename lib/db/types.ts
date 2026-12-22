@@ -430,6 +430,34 @@ export interface Appointment {
   /** Where an online booking came from, and the offer code used (migration 000019). */
   attribution?: Attribution | null;
   promo_code?: string | null;
+  /** How and when the client paid (staff mark it; migration 000026). Null = not paid yet. */
+  paid_cents?: number | null;
+  paid_method?: PayMethod | null;
+  paid_at?: Iso | null;
+  paid_by?: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+/** How money came in: cash or card in the clinic, online (Stripe), or a bank transfer / PayID. */
+export const PAY_METHODS = ['cash', 'card', 'online', 'bank_transfer'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export const PAY_METHOD_LABELS: Record<PayMethod, string> = { cash: 'Cash', card: 'Card', online: 'Online', bank_transfer: 'Bank transfer' };
+
+/** Where revenue comes from, for the revenue reports. */
+export const REVENUE_AREAS = ['clinic', 'academy', 'clubs', 'other'] as const;
+export type RevenueArea = (typeof REVENUE_AREAS)[number];
+export const REVENUE_AREA_LABELS: Record<RevenueArea, string> = { clinic: 'Clinic bookings', academy: 'Academy', clubs: 'Clubs', other: 'Other work' };
+
+/** One-off income with no booking, invoice or online payment behind it (migration 000026). */
+export interface OtherIncome {
+  id: Uuid;
+  received_on: string; // YYYY-MM-DD
+  area: RevenueArea;
+  method: PayMethod;
+  amount_cents: number;
+  description: string;
+  created_by: string | null;
   created_at: Iso;
   updated_at: Iso;
 }
@@ -1048,6 +1076,7 @@ export interface PerfReport {
 export interface Tables {
   practitioner_time_off: PractitionerTimeOff;
   bank_transfers: BankTransfer;
+  other_income: OtherIncome;
   customers: Customer;
   academy_sessions: AcademySession;
   academy_enrolments: AcademyEnrolment;

@@ -5,6 +5,7 @@ import { ApiError, api, fmtDate, fmtMoney, label, useApi } from '../api';
 import { BarList } from '../charts';
 import type { Me } from '../AdminApp';
 import { BankTransfersPanel } from './BankTransfers';
+import { RevenueReportsPanel } from './RevenueReports';
 import { Badge, Button, DataTable, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast } from '../ui';
 
 type Can = (p: string) => boolean;
@@ -14,9 +15,12 @@ export function RevenueSection({ can }: { can: Can }) {
   const { data, error, loading, reload } = useApi<{ connected: boolean; totalCents: number; gstCents?: number; payments: { id: string; description: string | null; amount_cents: number; refunded_cents?: number; tax_cents?: number | null; status: string; paid_at: string | null; provider_ref: string; provider?: string }[] }>('/api/admin/revenue');
   return (
     <>
-      <PageHeader title="Revenue" description="Revenue is reported only from real payment records: card payments from Stripe and bank transfers you’ve ticked off. No figures are estimated." />
+      <PageHeader title="Revenue" description="Only real payment records are counted: bookings marked paid, online card payments, bank transfers you’ve ticked off, club invoices and income you add. Nothing is estimated." />
+      <RevenueReportsPanel canSeeClubs={can('finance:manage')} />
+      <div className="h-5" />
       <BankTransfersPanel canSetUp={can('finance:manage')} onPaid={() => void reload()} />
       <div className="h-5" />
+      <h2 className="mb-3 text-base font-semibold">Online payments</h2>
       {error && <ErrorNote message={error} />}
       {loading && !data && <Loading />}
       {data && !data.connected && (

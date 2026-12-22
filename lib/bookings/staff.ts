@@ -108,6 +108,13 @@ export const StaffBookingSchema = z
       .transform((v) => (v ? v : undefined)),
     /** Price to charge in cents. Leave out to use the service's list price. */
     price_cents: z.number().int().min(0).max(1_000_000).nullable().optional(),
+    /** Why the price differs from the list price – required for any discount or adjustment. */
+    price_note: z
+      .string()
+      .trim()
+      .max(300)
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     /** An existing client picked from the client database. */
     customer_id: z.string().uuid().optional(),
     /** Repeat on the same weekday and time every 1–4 weeks, until a date or for a number of sessions (counting the first). */
@@ -213,6 +220,9 @@ export async function createStaffBooking(raw: unknown, staffEmail: string): Prom
   if (!free.length) throw new BookingError(409, 'Every one of those times overlaps another booking or time off for this practitioner.');
 
   const listPrice = service && service.price_status !== 'on_enquiry' ? service.price_cents : null;
+  const adjusted = b.price_cents != null && b.price_cents !== listPrice;
+  // A discount (or any change from the list price) always needs a reason – it shows on the booking and in revenue.
+  if (adjusted && listPrice != null && !b.price_note) throw new BookingError(422, 'Add a reason for the discount.', { price_note: 'Enter a reason for the discount' });
   const customer = await upsertStaffCustomer(b);
   const seriesId = free.length > 1 ? randomUUID() : null;
   const made: Appointment[] = [];
@@ -229,7 +239,8 @@ export async function createStaffBooking(raw: unknown, staffEmail: string): Prom
       notes: b.notes ? checkInbound(b.notes).sanitized : null,
       source: `staff:${staffEmail}`.slice(0, 120),
       price_cents: listPrice,
-      final_price_cents: b.price_cents != null && b.price_cents !== listPrice ? b.price_cents : null,
+      final_price_cents: adjusted ? b.price_cents! : null,
+      price_note: adjusted ? (b.price_note ?? null) : null,
       ...(seriesId ? { series_id: seriesId } : {}),
     };
     try {

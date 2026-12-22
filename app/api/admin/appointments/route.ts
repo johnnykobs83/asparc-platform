@@ -25,7 +25,7 @@ export const POST = handler(async (req) => {
     const r = await createStaffBooking(await readJson(req, 8_000), session.email);
     return json({ appointment: r.appointment, booked: r.appointments.length, skipped: r.skipped, customer_email: r.customerEmail, pre_visit_form: r.preVisitForm }, 201);
   } catch (e) {
-    if (e instanceof BookingError) return error(e.message, e.status);
+    if (e instanceof BookingError) return error(e.message, e.status, e.fields ? { fields: e.fields } : {});
     throw e;
   }
 });

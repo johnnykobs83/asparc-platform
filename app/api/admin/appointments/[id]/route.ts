@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BookingError, moveAppointment, setAppointmentPrice, updateAppointmentStatus } from '@/lib/bookings/service';
+import { BookingPayment, setAppointmentPayment } from '@/lib/bookings/payments';
 import { cancelSeriesFrom, emailCustomerAboutBooking, type CustomerEmailStatus } from '@/lib/bookings/staff';
 import { db } from '@/lib/db';
 import type { Appointment } from '@/lib/db/types';
@@ -18,13 +19,15 @@ const Patch = z
     move: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), minutes: z.number().int().min(0).max(1435) }).strict().optional(),
     /** Price charged after a discount or adjustment, in cents. null restores the list price. */
     price: z.object({ final_price_cents: z.number().int().min(0).max(1_000_000).nullable(), note: z.string().trim().max(300).nullable().optional() }).strict().optional(),
+    /** How the client paid (cash, card, online, bank transfer) and how much. null = not paid after all. */
+    payment: BookingPayment.nullable().optional(),
   })
   .strict()
-  .refine((v) => [v.status, v.move, v.price].filter((x) => x !== undefined).length === 1, 'Send exactly one of status, move or price')
+  .refine((v) => [v.status, v.move, v.price, v.payment].filter((x) => x !== undefined).length === 1, 'Send exactly one of status, move, price or payment')
   .refine((v) => v.scope !== 'following' || v.status === 'cancelled', 'Only cancelling can apply to later bookings');
 
 export const PATCH = handler(async (req, { params }: { params: Promise<{ id: string }> }) => {
-  await requireAdmin(req, 'bookings:write');
+  const session = await requireAdmin(req, 'bookings:write');
   const p = Patch.parse(await readJson(req));
   const id = (await params).id;
   try {
@@ -37,7 +40,10 @@ export const PATCH = handler(async (req, { params }: { params: Promise<{ id: str
     let updated: Appointment | null;
     // The customer is emailed when their booking is moved, cancelled or re-priced.
     let customerEmail: CustomerEmailStatus | null = null;
-    if (p.move) {
+    if (p.payment !== undefined) {
+      // Recording a payment doesn't email the client.
+      updated = await setAppointmentPayment(id, p.payment, session.email);
+    } else if (p.move) {
       updated = await moveAppointment(id, p.move.date, p.move.minutes);
       if (updated && updated.starts_at !== before.starts_at) customerEmail = await emailCustomerAboutBooking('moved', updated, { previousStart: before.starts_at });
     } else if (p.price) {
@@ -52,7 +58,7 @@ export const PATCH = handler(async (req, { params }: { params: Promise<{ id: str
     }
     return updated ? json({ appointment: updated, customer_email: customerEmail }) : error('Appointment not found', 404);
   } catch (e) {
-    if (e instanceof BookingError) return error(e.message, e.status);
+    if (e instanceof BookingError) return error(e.message, e.status, e.fields ? { fields: e.fields } : {});
     throw e;
   }
 });

@@ -44,12 +44,30 @@ interface AppointmentRow {
   final_price_cents: number | null;
   charge_cents: number | null;
   price_note: string | null;
+  /** How the client paid, once staff mark it (cash, card, online, bank transfer). */
+  paid_cents?: number | null;
+  paid_method?: 'cash' | 'card' | 'online' | 'bank_transfer' | null;
+  paid_at?: string | null;
+  paid_by?: string | null;
   customer_id: string;
   /** Set when the booking is one of a repeating booking. */
   series_id?: string | null;
   customer: { full_name: string; email: string | null; phone: string | null } | null;
 }
 interface ClientHit { id: string; full_name: string; email: string | null; phone: string | null; visits: number; last_visit: string | null; form: string }
+
+/** A reason the % buttons filled in (staff can overwrite it). */
+const AUTO_NOTE = /^\d+% discount$/;
+const PAY_LABEL = { cash: 'Cash', card: 'Card', online: 'Online', bank_transfer: 'Bank transfer' } as const;
+const PAY_METHODS = ['cash', 'card', 'online', 'bank_transfer'] as const;
+/** "$15 off (20%)" – how far a price is below the list price. */
+function discountText(listCents: number | null, finalCents: number | null): string | null {
+  if (listCents == null || finalCents == null || finalCents === listCents) return null;
+  const diff = listCents - finalCents;
+  const pct = listCents ? Math.round((Math.abs(diff) / listCents) * 1000) / 10 : 0;
+  const amt = `$${(Math.abs(diff) / 100).toFixed(Math.abs(diff) % 100 ? 2 : 0)}`;
+  return diff > 0 ? `${amt} off (${pct}%)` : `${amt} above the list price`;
+}
 
 const ymdPlus = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 const shortDay = (ymd: string) => new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`));
@@ -160,8 +178,9 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
   const [moveTime, setMoveTime] = useState('');
   const [priceInput, setPriceInput] = useState('');
   const [priceNote, setPriceNote] = useState('');
+  const [payAmount, setPayAmount] = useState('');
   const selectedRow = (appointments.data?.appointments ?? []).find((a) => a.id === selectedId) ?? null;
-  const selectedKey = selectedRow ? `${selectedRow.id}|${selectedRow.starts_at}|${selectedRow.final_price_cents}|${selectedRow.price_note}` : '';
+  const selectedKey = selectedRow ? `${selectedRow.id}|${selectedRow.starts_at}|${selectedRow.final_price_cents}|${selectedRow.price_note}|${selectedRow.paid_at ?? ''}` : '';
   useEffect(() => {
     if (!selectedRow) return;
     const at = melbourneLocal(selectedRow.starts_at);
@@ -169,6 +188,7 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
     setMoveTime(`${String(Math.floor(at.minutes / 60)).padStart(2, '0')}:${String(at.minutes % 60).padStart(2, '0')}`);
     setPriceInput(selectedRow.charge_cents != null ? (selectedRow.charge_cents / 100).toFixed(2) : '');
     setPriceNote(selectedRow.price_note ?? '');
+    setPayAmount(selectedRow.paid_cents != null ? (selectedRow.paid_cents / 100).toFixed(2) : selectedRow.charge_cents != null ? (selectedRow.charge_cents / 100).toFixed(2) : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey]);
 
@@ -184,10 +204,27 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
   const applyPercent = (a: AppointmentRow, pct: number) => {
     if (a.list_price_cents == null) return;
     setPriceInput(((a.list_price_cents * (100 - pct)) / 10000).toFixed(2));
-    if (!priceNote.trim()) setPriceNote(`${pct}% discount`);
+    // Keep a reason staff typed; replace one the % buttons filled in.
+    if (!priceNote.trim() || AUTO_NOTE.test(priceNote.trim())) setPriceNote(`${pct}% discount`);
   };
 
-  interface NewBooking { practitioner_id: string; service_id: string; service_name: string; date: string; time: string; duration: string; full_name: string; email: string; phone: string; notes: string; price: string; customer_id: string; repeat_every: string; repeat_mode: 'count' | 'until'; repeat_count: string; repeat_until: string }
+  async function savePayment(a: AppointmentRow, method: NonNullable<AppointmentRow['paid_method']> | null) {
+    const cents = Math.round(Number(payAmount) * 100);
+    if (method && (payAmount === '' || Number.isNaN(cents) || cents < 0)) {
+      toast('Enter the amount paid.', 'err');
+      return;
+    }
+    if (!method && !window.confirm('Mark this booking as not paid?')) return;
+    try {
+      await api(`/api/admin/appointments/${a.id}`, { method: 'PATCH', body: { payment: method ? { method, amount_cents: cents } : null } });
+      toast(method ? `Marked paid: ${money(cents)} – ${PAY_LABEL[method]}.` : 'Marked as not paid.');
+      await appointments.reload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    }
+  }
+
+  interface NewBooking { practitioner_id: string; service_id: string; service_name: string; date: string; time: string; duration: string; full_name: string; email: string; phone: string; notes: string; price: string; list_price: string; price_note: string; customer_id: string; repeat_every: string; repeat_mode: 'count' | 'until'; repeat_count: string; repeat_until: string }
   const [adding, setAdding] = useState<NewBooking | null>(null);
   const [addError, setAddError] = useState<{ message: string; fields: Record<string, string> } | null>(null);
   const [addSaving, setAddSaving] = useState(false);
@@ -201,11 +238,18 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
       return;
     }
     setAddError(null);
-    setAdding({ practitioner_id: first.id, service_id: '', service_name: '', date, time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, duration: '', full_name: '', email: '', phone: '', notes: '', price: '', customer_id: '', repeat_every: '', repeat_mode: 'count', repeat_count: '6', repeat_until: '' });
+    setAdding({ practitioner_id: first.id, service_id: '', service_name: '', date, time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, duration: '', full_name: '', email: '', phone: '', notes: '', price: '', list_price: '', price_note: '', customer_id: '', repeat_every: '', repeat_mode: 'count', repeat_count: '6', repeat_until: '' });
     setClientQuery('');
     setClientHits([]);
   }
   const patchAdd = (v: Partial<NewBooking>) => setAdding((a) => (a ? { ...a, ...v } : a));
+  /** The new booking's price differs from the service's list price – a reason is then required. */
+  const addDiscounted = !!adding && adding.list_price !== '' && adding.price !== '' && Math.round(Number(adding.price) * 100) !== Math.round(Number(adding.list_price) * 100);
+  const addPercent = (pct: number) => {
+    if (!adding || adding.list_price === '') return;
+    const note = adding.price_note.trim();
+    patchAdd({ price: ((Number(adding.list_price) * (100 - pct)) / 100).toFixed(2), price_note: !note || AUTO_NOTE.test(note) ? `${pct}% discount` : adding.price_note });
+  };
 
   /** Client picker: search the client database so returning clients keep one record and their history. */
   const [clientQuery, setClientQuery] = useState('');
@@ -231,7 +275,8 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
   /** Choosing a service fills in its usual length and price; staff can change both. */
   function chooseService(id: string) {
     const svc = allServices.find((x) => x.id === id) as (ServiceRow & { price_cents?: number | null; price_status?: string }) | undefined;
-    patchAdd({ service_id: id, duration: svc?.duration_minutes ? String(svc.duration_minutes) : '', price: svc && svc.price_status !== 'on_enquiry' && svc.price_cents != null ? (svc.price_cents / 100).toFixed(2) : '' });
+    const list = svc && svc.price_status !== 'on_enquiry' && svc.price_cents != null ? (svc.price_cents / 100).toFixed(2) : '';
+    patchAdd({ service_id: id, duration: svc?.duration_minutes ? String(svc.duration_minutes) : '', price: list, list_price: list, price_note: '' });
   }
 
   async function submitAdd() {
@@ -252,6 +297,7 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
           phone: adding.phone.trim() || undefined,
           notes: adding.notes.trim() || undefined,
           price_cents: adding.price === '' ? undefined : Math.round(Number(adding.price) * 100),
+          price_note: addDiscounted ? adding.price_note.trim() || undefined : undefined,
           customer_id: adding.customer_id || undefined,
           repeat: adding.repeat_every
             ? { every_weeks: Number(adding.repeat_every), ...(adding.repeat_mode === 'count' ? { count: Number(adding.repeat_count) || 0 } : { until: adding.repeat_until || undefined }) }
@@ -354,7 +400,7 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
           { key: 'service', header: 'Service', render: (a) => a.service_name },
           { key: 'with', header: 'With', render: (a) => <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colourOf.get(a.practitioner_id) }} aria-hidden="true" />{a.practitioner_name}</span> },
           { key: 'customer', header: 'Customer', render: (a) => (a.customer ? <span><span className="font-medium">{a.customer.full_name}</span><span className="block text-xs text-muted">{[a.customer.phone, a.customer.email].filter(Boolean).join(' · ')}</span>{a.notes && <span className="block max-w-xs text-xs text-muted">Note: {a.notes}</span>}</span> : '–') },
-          { key: 'price', header: 'Price', sortValue: (a) => a.charge_cents ?? -1, render: (a) => (a.charge_cents == null ? <span className="text-muted">On enquiry</span> : <span className="whitespace-nowrap tabular-nums">{money(a.charge_cents)}{a.final_price_cents != null && a.list_price_cents != null && a.final_price_cents !== a.list_price_cents && <span className="ml-1 text-xs text-muted line-through">{money(a.list_price_cents)}</span>}</span>) },
+          { key: 'price', header: 'Price', sortValue: (a) => a.charge_cents ?? -1, render: (a) => (a.charge_cents == null ? <span className="text-muted">On enquiry</span> : <span className="whitespace-nowrap tabular-nums">{money(a.charge_cents)}{a.final_price_cents != null && a.list_price_cents != null && a.final_price_cents !== a.list_price_cents && <span className="ml-1 text-xs text-muted line-through">{money(a.list_price_cents)}</span>}{a.paid_method && <Badge tone="green" className="ml-1.5">Paid · {PAY_LABEL[a.paid_method]}</Badge>}</span>) },
           { key: 'status', header: 'Status', render: (a) => <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{label(a.status)}</Badge> },
           {
             key: 'actions',
@@ -519,17 +565,42 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
                 {addError?.fields.phone && <span className="mt-1 block text-xs text-danger">{addError.fields.phone}</span>}
               </label>
             </div>
-            <label className="block">
-              <span className="font-medium">Price to charge ($)</span>
-              <input type="number" min={0} step={0.5} inputMode="decimal" className="mt-1 block w-32 rounded-md border border-line px-3 py-2" placeholder="List price" value={adding.price} onChange={(e) => patchAdd({ price: e.target.value })} />
-            </label>
+            <div className="rounded-lg border border-line p-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block">
+                  <span className="font-medium">Price to charge ($)</span>
+                  <input type="number" min={0} step="0.01" inputMode="decimal" className="mt-1 block w-32 rounded-md border border-line px-3 py-2" placeholder="List price" value={adding.price} onChange={(e) => patchAdd({ price: e.target.value })} />
+                </label>
+                {adding.list_price !== '' && (
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    {[10, 15, 20, 50].map((pct) => (
+                      <Button key={pct} size="sm" variant="secondary" onClick={() => addPercent(pct)}>{pct}% off</Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {adding.list_price !== '' && (
+                <p className="mt-1 text-xs text-muted">
+                  List price ${adding.list_price}
+                  {addDiscounted && <> · <strong className="text-charcoal">{discountText(Math.round(Number(adding.list_price) * 100), Math.round(Number(adding.price) * 100))}</strong></>}
+                </p>
+              )}
+              {addDiscounted && (
+                <label className="mt-2 block">
+                  <span className="font-medium">Reason for discount <span className="text-danger">*</span></span>
+                  <input className="mt-1 w-full rounded-md border border-line px-3 py-2" maxLength={300} placeholder="e.g. Club member, 10-pack, staff family" value={adding.price_note} onChange={(e) => patchAdd({ price_note: e.target.value })} />
+                  {addError?.fields.price_note && <span className="mt-1 block text-xs text-danger">{addError.fields.price_note}</span>}
+                </label>
+              )}
+              {adding.repeat_every && addDiscounted && <p className="mt-1 text-xs text-muted">The discounted price applies to every session in the repeating booking.</p>}
+            </div>
             <label className="block">
               <span className="font-medium">Note (optional)</span>
               <textarea rows={2} maxLength={1000} className="mt-1 w-full rounded-md border border-line px-3 py-2" value={adding.notes} onChange={(e) => patchAdd({ notes: e.target.value })} />
             </label>
             {addError && <p className="text-danger" role="alert">{addError.message}</p>}
             <div className="flex gap-2">
-              <Button disabled={addSaving || adding.full_name.trim().length < 2 || !adding.date || !adding.time} onClick={submitAdd}>{addSaving ? 'Adding…' : 'Add booking'}</Button>
+              <Button disabled={addSaving || adding.full_name.trim().length < 2 || !adding.date || !adding.time || (addDiscounted && !adding.price_note.trim())} onClick={submitAdd}>{addSaving ? 'Adding…' : 'Add booking'}</Button>
               <Button variant="secondary" onClick={() => setAdding(null)}>Cancel</Button>
             </div>
           </div>
@@ -586,15 +657,53 @@ export function OnlineBookingPanel({ can }: { can: Can }) {
                     ))}
                   </div>
                 )}
-                <div className="mt-3 flex flex-wrap items-end gap-2">
-                  <label className="block"><span className="text-xs text-muted">Price to charge ($)</span><input type="number" min={0} step={0.5} inputMode="decimal" className="mt-1 block w-28 rounded-md border border-line px-2 py-1.5" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} /></label>
-                  <label className="block min-w-0 flex-1"><span className="text-xs text-muted">Reason (optional)</span><input className="mt-1 block w-full rounded-md border border-line px-2 py-1.5" maxLength={300} placeholder="e.g. Club member discount" value={priceNote} onChange={(e) => setPriceNote(e.target.value)} /></label>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" disabled={priceInput === '' || Number.isNaN(Number(priceInput)) || Number(priceInput) < 0} onClick={() => savePrice(selected, Math.round(Number(priceInput) * 100))}>Save price</Button>
-                  {selected.final_price_cents != null && <Button size="sm" variant="secondary" onClick={() => savePrice(selected, null)}>Reset to list price</Button>}
-                </div>
-                <p className="mt-2 text-xs text-muted">This records what you will charge. No payment is taken through the website.</p>
+                {(() => {
+                  const cents = priceInput === '' || Number.isNaN(Number(priceInput)) ? null : Math.round(Number(priceInput) * 100);
+                  const changed = cents != null && selected.list_price_cents != null && cents !== selected.list_price_cents;
+                  const text = discountText(selected.list_price_cents, cents);
+                  return (
+                    <>
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <label className="block"><span className="text-xs text-muted">Price to charge ($)</span><input type="number" min={0} step="0.01" inputMode="decimal" className="mt-1 block w-28 rounded-md border border-line px-2 py-1.5" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} /></label>
+                        <label className="block min-w-0 flex-1">
+                          <span className="text-xs text-muted">Reason for discount {changed && <span className="text-danger">*</span>}</span>
+                          <input className={`mt-1 block w-full rounded-md border px-2 py-1.5 ${changed && !priceNote.trim() ? 'border-danger/60' : 'border-line'}`} maxLength={300} placeholder="e.g. Club member, 10-pack, staff family" value={priceNote} onChange={(e) => setPriceNote(e.target.value)} />
+                        </label>
+                      </div>
+                      {text && <p className="mt-1 text-xs font-medium text-charcoal">{text}</p>}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button size="sm" disabled={cents == null || cents < 0 || (changed && !priceNote.trim())} onClick={() => savePrice(selected, cents!)}>Save price</Button>
+                        {selected.final_price_cents != null && <Button size="sm" variant="secondary" onClick={() => savePrice(selected, null)}>Reset to list price</Button>}
+                      </div>
+                    </>
+                  );
+                })()}
+                <p className="mt-2 text-xs text-muted">This records what you will charge – the reason shows on the booking and the discounted price is what the revenue reports count.</p>
+              </fieldset>
+            )}
+            {can('bookings:write') && (selected.status !== 'cancelled' || selected.paid_at) && (
+              <fieldset className="rounded-lg border border-line p-4 text-sm">
+                <legend className="px-1 font-medium">Payment</legend>
+                {selected.paid_at && selected.paid_method ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p>
+                      <Badge tone="green">Paid</Badge> <strong>{money(selected.paid_cents ?? 0)}</strong> by {PAY_LABEL[selected.paid_method].toLowerCase()}
+                      <span className="text-muted"> · {fmtDate(selected.paid_at)}{selected.paid_by ? ` · ${selected.paid_by}` : ''}</span>
+                    </p>
+                    <Button size="sm" variant="secondary" onClick={() => savePayment(selected, null)}>Undo</Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="block"><span className="text-xs text-muted">Amount paid ($)</span><input type="number" min={0} step="0.01" inputMode="decimal" className="mt-1 block w-28 rounded-md border border-line px-2 py-1.5" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></label>
+                      <span className="pb-2 text-xs text-muted">Paid by:</span>
+                      {PAY_METHODS.map((m) => (
+                        <Button key={m} size="sm" variant={m === 'cash' || m === 'card' ? 'primary' : 'secondary'} onClick={() => savePayment(selected, m)}>{PAY_LABEL[m]}</Button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-muted">Mark it when the client pays. Card = the clinic&apos;s card machine. Online = paid on the website, which is already counted from the online payment, so it isn&apos;t added twice.</p>
+                  </>
+                )}
               </fieldset>
             )}
             {selected.series_id && (() => {

@@ -9,7 +9,8 @@ import { useState } from 'react';
  * and a table alternative via `aria-label`/visually-hidden list.
  */
 
-export function ColumnChart({ data, height = 180, valueLabel = 'enquiries' }: { data: { label: string; value: number; sub?: string }[]; height?: number; valueLabel?: string }) {
+export function ColumnChart({ data, height = 180, valueLabel = 'enquiries', format }: { data: { label: string; value: number; sub?: string }[]; height?: number; valueLabel?: string; format?: (v: number) => string }) {
+  const fmt = format ?? ((v: number) => String(v));
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
   const ticks = niceTicks(max);
@@ -22,7 +23,7 @@ export function ColumnChart({ data, height = 180, valueLabel = 'enquiries' }: { 
         {/* grid */}
         {ticks.map((t) => (
           <div key={t} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${(t / top) * 100}%` }}>
-            <span className="absolute -top-2 right-full mr-2 text-[10px] tabular-nums text-muted">{t}</span>
+            <span className="absolute -top-2 right-full mr-2 text-[10px] tabular-nums text-muted">{fmt(t)}</span>
           </div>
         ))}
         <div className="absolute inset-0 ml-0 flex items-end">
@@ -36,7 +37,7 @@ export function ColumnChart({ data, height = 180, valueLabel = 'enquiries' }: { 
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               tabIndex={0}
-              aria-label={`${d.label}: ${d.value} ${valueLabel}`}
+              aria-label={`${d.label}: ${fmt(d.value)} ${valueLabel}`}
             >
               {hover === i && <div className="absolute inset-y-0 w-full rounded bg-mist" aria-hidden="true" />}
               <div
@@ -45,7 +46,7 @@ export function ColumnChart({ data, height = 180, valueLabel = 'enquiries' }: { 
               />
               {hover === i && (
                 <div className="pointer-events-none absolute bottom-full z-10 mb-1 -translate-y-1 whitespace-nowrap rounded-md bg-charcoal px-2.5 py-1.5 text-xs text-white shadow-lg">
-                  <span className="font-semibold tabular-nums">{d.value}</span> {valueLabel}
+                  <span className="font-semibold tabular-nums">{fmt(d.value)}</span> {valueLabel}
                   <span className="block text-[10px] text-white/70">{d.sub ?? d.label}</span>
                 </div>
               )}
@@ -64,7 +65,8 @@ export function ColumnChart({ data, height = 180, valueLabel = 'enquiries' }: { 
   );
 }
 
-export function BarList({ data, valueLabel = 'leads' }: { data: { label: string; value: number }[]; valueLabel?: string }) {
+export function BarList({ data, valueLabel = 'leads', format }: { data: { label: string; value: number }[]; valueLabel?: string; format?: (v: number) => string }) {
+  const fmt = format ?? ((v: number) => String(v));
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
   const total = data.reduce((s, d) => s + d.value, 0);
@@ -75,14 +77,14 @@ export function BarList({ data, valueLabel = 'leads' }: { data: { label: string;
         <li key={d.label} className="relative" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
             <span className="truncate text-charcoal">{d.label}</span>
-            <span className="tabular-nums font-medium text-charcoal">{d.value}</span>
+            <span className="tabular-nums font-medium text-charcoal">{fmt(d.value)}</span>
           </div>
           <div className="h-2 rounded-full bg-mist">
             <div className="h-2 rounded-r-[4px] rounded-l-full bg-royal transition-opacity" style={{ width: `${(d.value / max) * 100}%`, opacity: hover === null || hover === i ? 1 : 0.55 }} />
           </div>
           {hover === i && (
             <div className="pointer-events-none absolute right-0 top-full z-10 mt-1 rounded-md bg-charcoal px-2.5 py-1.5 text-xs text-white shadow-lg">
-              {d.value} {valueLabel} · {total ? Math.round((d.value / total) * 100) : 0}%
+              {fmt(d.value)} {valueLabel} · {total ? Math.round((d.value / total) * 100) : 0}%
             </div>
           )}
         </li>

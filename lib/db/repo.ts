@@ -158,8 +158,9 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
   client_agreements: { agreed_value_cents: null, end_date: null, payment_terms_days: 14, inclusions: null, status: 'active' },
   client_invoices: { agreement_id: null, gst_cents: 0, amount_paid_cents: 0, paid_on: null, method: null, status: 'open', stripe_invoice_id: null, hosted_invoice_url: null, notes: null },
   practitioner_time_off: { practitioner_id: null, all_day: true, reason: 'leave', note: null, created_by: null },
+  other_income: { created_by: null },
   bank_transfers: { academy_enrolment_id: null, service_id: null, service_slug: null, customer_id: null, payer_email: null, payer_phone: null, status: 'awaiting', received_at: null, received_by: null, payment_id: null, note: null },
-  appointments: { service_id: null, status: 'confirmed', notes: null, cancel_reason: null, source: 'website', price_cents: null, final_price_cents: null, price_note: null, series_id: null },
+  appointments: { service_id: null, status: 'confirmed', notes: null, cancel_reason: null, source: 'website', price_cents: null, final_price_cents: null, price_note: null, series_id: null, paid_cents: null, paid_method: null, paid_at: null, paid_by: null },
   movement_analyses: {
     customer_id: null, athlete_email: null, duration_s: 0, quality: 0, summary: {}, moments: [], rubric: {}, narrative: {}, score: null, band: 'Not rated',
     offer_service_id: null, storage_consent: false, video_path: null, pdf_path: null, thumb_path: null, share_nonce: null, share_expires_at: null,
@@ -210,6 +211,7 @@ export const HAS_UPDATED_AT: ReadonlySet<TableName> = new Set<TableName>([
   'appointments',
   'practitioner_time_off',
   'bank_transfers',
+  'other_income',
   'staff_members',
   'work_locations',
   'planner_jobs',

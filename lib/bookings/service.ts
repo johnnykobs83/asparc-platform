@@ -450,8 +450,13 @@ export async function setAppointmentPrice(id: string, finalPriceCents: number | 
   const repo = db();
   const current = await repo.get('appointments', id);
   if (!current) return null;
+  const list = current.price_cents ?? null;
+  // The list price itself is just a reset.
+  const final = finalPriceCents !== null && finalPriceCents === list ? null : finalPriceCents;
+  // A discount or any change from the list price always needs a reason.
+  if (final !== null && list !== null && !note?.trim()) throw new BookingError(422, 'Add a reason for the discount.', { note: 'Enter a reason for the discount' });
   try {
-    return await repo.update('appointments', id, { final_price_cents: finalPriceCents, price_note: finalPriceCents === null ? null : note || null });
+    return await repo.update('appointments', id, { final_price_cents: final, price_note: final === null ? null : note?.trim() || null });
   } catch (e) {
     if (isMissingPriceColumn(e)) throw new BookingError(503, 'Prices on bookings need one database step first: run supabase/migrations/20261112000004_booking_prices.sql in the Supabase SQL Editor.');
     throw e;
