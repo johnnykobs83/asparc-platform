@@ -12,6 +12,10 @@ import type { Role } from '../db/types';
  * Members area: everyone sees who has access; owners and managers add, invite and switch people off.
  * Movement Analysis: every staff member can use the phone tool (videos stay on the device).
  * Performance Testing: every staff member runs sessions, enters results and shares reports; deleting is owner-only (data:delete).
+ * BODYBUILD IQ (training): every staff member coaches – builds sessions and programs, assigns
+ * them and adds exercises; owners and managers archive library exercises and change nutrition
+ * targets ('training:manage'). Measurements follow the health rule ('clients:health' or the
+ * client's own coach on that assignment).
  * Marketing (links, offer codes, news emails, social planner, review requests): owners and managers.
  * Client records: everyone sees contact details and history; health forms and client
  * notes need 'clients:health' (owner, manager) – or being the practitioner on that
@@ -39,6 +43,8 @@ export const PERMISSIONS = {
   'members:manage': ['owner', 'manager'],
   'movement:use': ['owner', 'manager', 'staff'],
   'performance:use': ['owner', 'manager', 'staff'],
+  'training:use': ['owner', 'manager', 'staff'],
+  'training:manage': ['owner', 'manager'],
   'marketing:manage': ['owner', 'manager'],
   'finance:manage': ['owner'],
   'users:manage': ['owner'],

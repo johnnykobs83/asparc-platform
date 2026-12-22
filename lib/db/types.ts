@@ -729,6 +729,10 @@ export interface Member {
   access_warmup: boolean;
   access_downloads: boolean;
   access_biomech: boolean;
+  /** BODYBUILD IQ: the client's training program in the Members area (migration 000027). */
+  access_training?: boolean;
+  /** The client record this login belongs to (migration 000027). */
+  customer_id?: Uuid | null;
   /** Switched off by staff = no access, effective immediately. */
   active: boolean;
   password_hash: string | null;
@@ -970,6 +974,167 @@ export interface PerfTeam {
   created_at: Iso;
   updated_at: Iso;
 }
+// ------------------------------------------------------------------ BODYBUILD IQ (training)
+
+export const EXERCISE_CATEGORIES = ['resistance', 'running', 'conditioning', 'plyometric', 'mobility_rehab'] as const;
+export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number];
+export const EXERCISE_CATEGORY_LABELS: Record<ExerciseCategory, string> = {
+  resistance: 'Resistance',
+  running: 'Running & speed',
+  conditioning: 'Conditioning',
+  plyometric: 'Plyometrics',
+  mobility_rehab: 'Mobility & rehab',
+};
+
+export interface ExerciseMedia {
+  kind: 'image' | 'video';
+  /** Path in private storage (training/exercises/<id>/<file>). */
+  path: string;
+  stage: 'start' | 'mid' | 'finish' | null;
+  caption: string | null;
+}
+
+export interface Exercise {
+  id: Uuid;
+  slug: string;
+  name: string;
+  category: ExerciseCategory;
+  subtype: string | null;
+  primary_muscle: string | null;
+  secondary_muscles: string[];
+  equipment: string[];
+  description: string | null;
+  instructions: string[];
+  cues: string[];
+  /** Default prescription when added to a session (see lib/training/prescription.ts). */
+  defaults: Record<string, unknown>;
+  media: ExerciseMedia[];
+  /** Built-in original ASPARC illustration key (lib/training/illustrations.ts). */
+  illustration: string | null;
+  is_custom: boolean;
+  archived: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface TrainingGroup {
+  id: Uuid;
+  name: string;
+  description: string | null;
+  customer_ids: Uuid[];
+  archived: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface TrainingSession {
+  id: Uuid;
+  name: string;
+  description: string | null;
+  /** Blocks of prescribed items (lib/training/prescription.ts → Block). */
+  blocks: unknown[];
+  is_template: boolean;
+  archived: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface TrainingProgram {
+  id: Uuid;
+  name: string;
+  description: string | null;
+  goals: string[];
+  weeks: number;
+  /** Days, phases and activity targets (lib/training/programs.ts → ProgramStructure). */
+  structure: Record<string, unknown>;
+  is_template: boolean;
+  template_id: Uuid | null;
+  archived: boolean;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface TrainingAssignment {
+  id: Uuid;
+  program_id: Uuid;
+  customer_id: Uuid;
+  athlete_name: string | null;
+  group_kind: 'academy' | 'perf_team' | 'training_group' | null;
+  group_ref: string | null;
+  start_date: string;
+  status: 'active' | 'paused' | 'completed' | 'cancelled';
+  coach: string | null;
+  profile: Record<string, unknown>;
+  created_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface WorkoutLog {
+  id: Uuid;
+  assignment_id: Uuid | null;
+  customer_id: Uuid;
+  day_key: string | null;
+  week: number | null;
+  performed_on: string;
+  title: string | null;
+  entries: unknown[];
+  session_rpe: number | null;
+  duration_min: number | null;
+  notes: string | null;
+  logged_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export const ACTIVITY_KINDS = ['steps', 'treadmill', 'rowing', 'bike', 'walk', 'mobility', 'other'] as const;
+export interface ActivityLog {
+  id: Uuid;
+  customer_id: Uuid;
+  assignment_id: Uuid | null;
+  performed_on: string;
+  kind: (typeof ACTIVITY_KINDS)[number];
+  steps: number | null;
+  duration_min: number | null;
+  distance_m: number | null;
+  incline_pct: number | null;
+  rpe: number | null;
+  notes: string | null;
+  logged_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export interface NutritionTarget {
+  id: Uuid;
+  customer_id: Uuid;
+  effective_from: string;
+  calories: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  notes: string | null;
+  set_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
+export const MEASUREMENT_FIELDS = ['weight_kg', 'height_cm', 'chest_cm', 'waist_cm', 'shoulders_cm', 'arm_left_cm', 'arm_right_cm', 'thigh_left_cm', 'thigh_right_cm', 'body_fat_pct'] as const;
+export type MeasurementField = (typeof MEASUREMENT_FIELDS)[number];
+export interface BodyMeasurement extends Partial<Record<MeasurementField, number | null>> {
+  id: Uuid;
+  customer_id: Uuid;
+  measured_on: string;
+  notes: string | null;
+  recorded_by: string | null;
+  created_at: Iso;
+  updated_at: Iso;
+}
+
 export interface PerfAthlete {
   id: Uuid;
   customer_id: Uuid;
@@ -1077,6 +1242,15 @@ export interface Tables {
   practitioner_time_off: PractitionerTimeOff;
   bank_transfers: BankTransfer;
   other_income: OtherIncome;
+  exercises: Exercise;
+  training_groups: TrainingGroup;
+  training_sessions: TrainingSession;
+  training_programs: TrainingProgram;
+  training_assignments: TrainingAssignment;
+  workout_logs: WorkoutLog;
+  activity_logs: ActivityLog;
+  nutrition_targets: NutritionTarget;
+  body_measurements: BodyMeasurement;
   customers: Customer;
   academy_sessions: AcademySession;
   academy_enrolments: AcademyEnrolment;

@@ -17,6 +17,7 @@ import { ClientsSection } from './sections/Clients';
 import { MembersSection } from './sections/Members';
 import { MovementSection } from './sections/Movement';
 import { PerformanceSection } from './sections/Performance';
+import { TrainingSection } from './sections/Training';
 import { MarketingSection } from './sections/Marketing';
 import { IntegrationsSection, NotificationsSection, ReportsSection, RevenueSection, SettingsSection } from './sections/System';
 
@@ -50,6 +51,7 @@ export function AdminApp({ section }: { section: string }) {
       case 'members': return can('members:view') ? <MembersSection can={can} /> : <NoAccess />;
       case 'movement': return can('movement:use') ? <MovementSection can={can} /> : <NoAccess />;
       case 'performance': return can('performance:use') ? <PerformanceSection can={can} /> : <NoAccess />;
+      case 'training': return can('training:use') ? <TrainingSection can={can} /> : <NoAccess />;
       case 'academy': return (<><FootballAcademySection can={can} /><AcademySection can={can} /></>);
       case 'marketing': return can('marketing:manage') ? <MarketingSection /> : <NoAccess />;
       case 'revenue': return can('revenue:view') ? <RevenueSection can={can} /> : <NoAccess />;
