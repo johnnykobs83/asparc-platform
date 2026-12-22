@@ -3,9 +3,13 @@
 import { useState } from 'react';
 import { PageHeader } from '../ui';
 import { LibraryTab } from './training/Library';
+import { SessionsTab } from './training/Sessions';
 
 type Can = (p: string) => boolean;
-const TABS = [['library', 'Exercise library']] as const;
+const TABS = [
+  ['library', 'Exercise library'],
+  ['sessions', 'Block Builder'],
+] as const;
 type Tab = (typeof TABS)[number][0];
 
 /**
@@ -25,6 +29,7 @@ export function TrainingSection({ can }: { can: Can }) {
         ))}
       </div>
       {tab === 'library' && <LibraryTab canManage={can('training:manage')} />}
+      {tab === 'sessions' && <SessionsTab />}
     </>
   );
 }
