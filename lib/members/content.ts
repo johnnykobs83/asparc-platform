@@ -6,6 +6,7 @@ import { escapeHtml as esc } from '../integrations/resend';
 import { MEMBER_PAGES, type AccessKey, type MemberPageSlug } from './catalog';
 import { memberFromCookie } from './service';
 import { MEMBER_COOKIE } from './session';
+import { bookFabHtml, bookHref } from '../site/book-cta';
 
 /**
  * Serves the Members-area files from /members-content (never /public, so
@@ -41,7 +42,7 @@ export function loginRedirect(req: Request): Response {
 export function messagePage(title: string, text: string, status: number): Response {
   const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · ASPARC Members</title>
 <style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#F2F5F8;color:#101820;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}main{max-width:460px;background:#fff;border-radius:14px;padding:32px;text-align:center;box-shadow:0 10px 30px -15px rgba(16,24,32,.3)}img{height:84px;width:auto}h1{font-size:22px;margin:18px 0 8px;color:#14519C;text-transform:uppercase}p{line-height:1.5;color:#4b5563}a{display:inline-block;margin-top:14px;background:#14519C;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600}</style></head>
-<body><main><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>${esc(title)}</h1><p>${esc(text)}</p><a href="/members">Back to Members</a></main></body></html>`;
+<body><main><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>${esc(title)}</h1><p>${esc(text)}</p><a href="/members">Back to Members</a> <a href="${bookHref('members')}">Book online</a></main></body></html>`;
   return new Response(html, { status, headers: PAGE_HEADERS });
 }
 
@@ -54,7 +55,7 @@ function memberBar(who: string, preview: boolean): string {
 .asm-who{color:#5b6670}.asm-pv{background:#fff4e0;color:#8a5a00;border-radius:999px;padding:2px 10px;font-size:12px}
 @media (prefers-color-scheme:dark){.asm-bar{background:#fff}}</style>
 <div class="asm-bar"><div class="asm-l"><a href="/members" aria-label="ASPARC Members home"><img src="/brand/asparc-logo.jpg" alt="ASPARC"></a><a href="/members">← Members home</a></div>
-<div class="asm-r">${preview ? '<span class="asm-pv">Staff preview</span>' : ''}<span class="asm-who">${esc(who)}</span>${
+<div class="asm-r"><a href="${bookHref('members')}" style="background:#14519C;color:#fff;border-radius:999px;padding:7px 14px;text-transform:uppercase;letter-spacing:.04em">Book online</a>${preview ? '<span class="asm-pv">Staff preview</span>' : ''}<span class="asm-who">${esc(who)}</span>${
     preview ? '' : '<form method="post" action="/api/members/logout"><button type="submit">Sign out</button></form>'
   }</div></div>`;
 }
@@ -73,7 +74,7 @@ export async function servePage(req: Request, slug: MemberPageSlug): Promise<Res
   const head = cut > 0 ? raw.slice(0, cut + 8) : '';
   const body = cut > 0 ? raw.slice(cut + 8) : raw;
   const who = v.member ? v.member.full_name : v.staff!.name ?? v.staff!.email;
-  const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/icon.png">${head}</head><body>${memberBar(who, !v.member)}${body}</body></html>`;
+  const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/icon.png">${head}</head><body>${memberBar(who, !v.member)}${body}${bookFabHtml(bookHref('members'))}</body></html>`;
   return new Response(html, { status: 200, headers: PAGE_HEADERS });
 }
 

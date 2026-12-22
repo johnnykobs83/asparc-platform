@@ -9,6 +9,8 @@ import { ProgramEditor, structureOf } from './Programs';
 import { useExerciseMap } from './Sessions';
 import { WorkoutLogView } from './LogView';
 import { topSet, type LogEntry } from '@/lib/training/logs';
+import { describePrescription } from '@/lib/training/prescription';
+import type { ReportProgram } from '@/lib/training/sent';
 
 const errText = (e: unknown) => {
   if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) return Object.values(e.fields).join(' ');
@@ -30,7 +32,8 @@ interface Row extends TrainingAssignment {
 
 /** Who is on which program, training groups, and each client's progress. */
 export function ClientsTab({ refreshKey }: { refreshKey: number }) {
-  const { data, error, loading, reload } = useApi<{ assignments: Row[] }>(`/api/admin/training/assignments?k=${refreshKey}`);
+  const { data, error, loading, reload } = useApi<{ assignments: Row[]; report_programs?: ReportProgram[] }>(`/api/admin/training/assignments?k=${refreshKey}`);
+  const [openReport, setOpenReport] = useState<ReportProgram | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const { toast, toastNode } = useToast();
   return (
@@ -42,12 +45,13 @@ export function ClientsTab({ refreshKey }: { refreshKey: number }) {
         {data && (
           <DataTable
             rows={data.assignments}
-            search={(a) => `${a.client_name} ${a.client_email ?? ''} ${a.program_name}`}
+            search={(a) => `${a.client_name} ${a.client_email ?? ''} ${a.program_name} ${a.created_by ?? ''}`}
             onRowClick={(a) => setOpen(a.id)}
             empty="Nobody is on a program yet. Open a program and click Assign."
             columns={[
               { key: 'client', header: 'Client', sortValue: (a) => a.client_name, render: (a) => <span className="font-medium">{a.client_name}</span> },
               { key: 'program', header: 'Program', render: (a) => a.program_name },
+              { key: 'sent', header: 'Sent', sortValue: (a) => a.created_at, render: (a) => <span>{fmtDate(a.created_at, false)}{a.created_by ? <span className="text-muted"> · {a.created_by}</span> : null}</span> },
               { key: 'week', header: 'Week', sortValue: (a) => a.week, render: (a) => (a.week === 0 ? `Starts ${fmtDate(a.start_date, false)}` : `${a.week}${a.weeks ? ` of ${a.weeks}` : ''}`) },
               { key: 'logged', header: 'Sessions logged', sortValue: (a) => a.sessions_logged, render: (a) => `${a.sessions_logged}${a.last_logged ? ` · last ${fmtDate(a.last_logged, false)}` : ''}` },
               { key: 'status', header: 'Status', render: (a) => <Badge tone={STATUS_TONE[a.status]}>{a.status}</Badge> },
@@ -55,9 +59,62 @@ export function ClientsTab({ refreshKey }: { refreshKey: number }) {
           />
         )}
       </Panel>
+      <Panel title="Programs sent from testing reports">
+        <p className="mb-3 text-sm text-muted">Programs you shared on a Performance Testing or Movement Analysis report. Click one to see exactly what was sent.</p>
+        {data && (
+          <DataTable
+            rows={data.report_programs ?? []}
+            search={(r) => `${r.client_name} ${r.source_label} ${r.shared_by ?? ''}`}
+            onRowClick={(r) => setOpenReport(r)}
+            empty="No programs shared from reports yet."
+            columns={[
+              { key: 'client', header: 'Client', sortValue: (r) => r.client_name, render: (r) => <span className="font-medium">{r.client_name}</span> },
+              { key: 'from', header: 'From', render: (r) => r.source_label },
+              { key: 'sent', header: 'Sent', sortValue: (r) => r.shared_at, render: (r) => <span>{fmtDate(r.shared_at, false)}{r.shared_by ? <span className="text-muted"> · {r.shared_by}</span> : null}</span> },
+              { key: 'size', header: 'Program', render: (r) => `${r.phases.length} phase${r.phases.length === 1 ? '' : 's'} · ${r.phases.reduce((t, p) => t + p.items.length, 0)} exercises` },
+              { key: 'seen', header: 'Client', render: (r) => (r.started ? <Badge tone="green">started it</Badge> : r.viewed_at ? <Badge tone="blue">opened</Badge> : <Badge tone="neutral">not opened</Badge>) },
+            ]}
+          />
+        )}
+      </Panel>
       <GroupsPanel />
+      {openReport && <ReportProgramDrawer r={openReport} onClose={() => setOpenReport(null)} />}
       {open && <AssignmentDrawer id={open} onClose={() => setOpen(null)} onChanged={async (msg) => { toast(msg); await reload(); }} />}
     </div>
+  );
+}
+
+/** A program shared on a testing report, exactly as the client received it. */
+function ReportProgramDrawer({ r, onClose }: { r: ReportProgram; onClose: () => void }) {
+  return (
+    <Drawer open onClose={onClose} title={r.client_name} wide>
+      <div className="space-y-4 text-sm">
+        <div>
+          <p className="font-semibold">{r.source_label}</p>
+          <p className="text-muted">
+            Sent {fmtDate(r.shared_at)}{r.shared_by ? ` by ${r.shared_by}` : ''}
+            {r.emailed_at ? ` · emailed ${fmtDate(r.emailed_at)}` : ''}
+            {r.viewed_at ? ` · opened ${fmtDate(r.viewed_at)}` : ' · not opened yet'}
+            {r.started ? ' · client clicked “start the program”' : ''}
+          </p>
+        </div>
+        {r.phases.map((p, i) => (
+          <section key={i} className="rounded-lg border border-line p-3">
+            <h3 className="font-semibold">{p.weeks ?? `Phase ${i + 1}`}</h3>
+            {p.focus && <p className="text-muted">{p.focus}</p>}
+            <ol className="mt-2 space-y-1.5">
+              {p.items.map((it, j) => (
+                <li key={j}>
+                  <span className="font-medium">{it.name}</span>{it.dose ? <span> – {it.dose}</span> : null}
+                  {it.cue && <span className="block text-muted">{it.cue}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+        <p className="text-muted">To turn this into a full Training IQ program the client can log, build it in Programs and click Assign.</p>
+      </div>
+    </Drawer>
   );
 }
 
@@ -187,12 +244,38 @@ function AssignmentDrawer({ id, onClose, onChanged }: { id: string; onClose: () 
           )}
 
           <section>
-            <h3 className="mb-2 font-semibold">Weekly structure</h3>
-            <ul className="space-y-1">
+            <h3 className="mb-1 font-semibold">What you sent</h3>
+            <p className="mb-2 text-muted">Sent {fmtDate(a.created_at, false)}{a.created_by ? ` by ${a.created_by}` : ''} · starts {fmtDate(a.start_date, false)}. Tap a day to see every exercise and prescription.</p>
+            <div className="divide-y divide-line rounded-lg border border-line">
               {s.days.map((d) => (
-                <li key={d.key}><span className="font-medium">{d.label}</span>{d.title ? ` – ${d.title}` : ''} <span className="text-muted">({d.blocks.reduce((t, b) => t + b.items.length, 0)} exercises)</span></li>
+                <details key={d.key} className="group">
+                  <summary className="flex cursor-pointer items-center justify-between px-3 py-2 hover:bg-mist">
+                    <span><span className="font-medium">{d.label}</span>{d.title ? ` – ${d.title}` : ''}</span>
+                    <span className="text-muted">{d.blocks.reduce((t, b) => t + b.items.length, 0)} exercises</span>
+                  </summary>
+                  <div className="space-y-3 px-3 pb-3">
+                    {d.blocks.map((b) => (
+                      <div key={b.id}>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{b.name}{b.duration_min ? ` · ${b.duration_min} min` : ''}</p>
+                        {b.instructions && <p className="text-muted">{b.instructions}</p>}
+                        <ol className="mt-1 space-y-0.5">
+                          {b.items.map((it) => {
+                            const ex = lib.map.get(it.exercise_id);
+                            return (
+                              <li key={it.id}>
+                                <span className="font-medium">{ex?.name ?? 'Exercise'}</span>
+                                {ex && <span className="text-muted"> – {describePrescription(ex.category, it.prescription) || 'no prescription set'}</span>}
+                                {it.notes ? <span className="text-muted"> · {it.notes}</span> : null}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ))}
+                  </div>
+                </details>
               ))}
-            </ul>
+            </div>
             {s.activities.length > 0 && <p className="mt-2 text-muted">Activity: {s.activities.map((x) => `${x.label} ${x.target}${x.optional ? ' (optional)' : ''}`).join(' · ')}</p>}
           </section>
 

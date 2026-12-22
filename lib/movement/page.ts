@@ -1,3 +1,5 @@
+import { bookFabHtml, bookHref } from '../site/book-cta';
+import { env } from '../config/env';
 import { escapeHtml as esc } from '../integrations/resend';
 import type { reportData } from './service';
 import type { Finding, Rubric } from './rubric';
@@ -132,11 +134,11 @@ document.querySelectorAll('[data-choice]').forEach(function(b){b.addEventListene
    }).catch(function(){b.removeAttribute('disabled');if(choice==='book')location.href=b.getAttribute('href')});
 });});
 </script>
-</body></html>`;
+${bookFabHtml(bookHref('movement-report', env.siteUrl))}</body></html>`;
 }
 
 export function expiredPage(): string {
   return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Report link expired · ASPARC</title>
 <style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#F2F5F8;color:#101820;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}main{max-width:440px;background:#fff;border-radius:14px;padding:32px;text-align:center}img{height:80px}h1{font-size:22px;color:#14519C;text-transform:uppercase}p{color:#4b5563;line-height:1.5}</style></head>
-<body><main><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>This link has expired</h1><p>Report links are private and expire after ${30} days. Ask your ASPARC coach to send you a new one.</p></main></body></html>`;
+<body><main><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>This link has expired</h1><p>Report links are private and expire after ${30} days. Ask your ASPARC coach to send you a new one.</p></main>${bookFabHtml(bookHref('movement-report', env.siteUrl))}</body></html>`;
 }

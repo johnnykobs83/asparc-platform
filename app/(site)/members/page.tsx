@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { InstallAppCard, RegisterServiceWorker } from '@/components/app/InstallApp';
+import { BookOnlineFab } from '@/components/site/BookOnlineFab';
 import { Section } from '@/components/site/ui';
+import { memberReports } from '@/lib/members/reports';
+import { bookHref } from '@/lib/site/book-cta';
 import { CAPTIONS_FILE, DOWNLOADS, MEMBER_PAGES, PACK_FILE, TOPICS, VIDEOS, downloadHref } from '@/lib/members/catalog';
 import { memberFromCookie } from '@/lib/members/service';
 import { MEMBER_COOKIE } from '@/lib/members/session';
@@ -20,6 +24,7 @@ export default async function MembersHome() {
   const pages = MEMBER_PAGES.filter((p) => member[p.access]);
   const first = member.full_name.split(/\s+/)[0];
   const pack = DOWNLOADS.find((d) => d.file === PACK_FILE)!;
+  const reports = await memberReports(member);
 
   return (
     <>
@@ -33,13 +38,18 @@ export default async function MembersHome() {
               Training and health guidance, the ASPARC Warm-Up, the Biomechanics Lab, and posters and videos for your club.
             </p>
           </div>
-          <form method="post" action="/api/members/logout">
-            <button type="submit" className="btn-outline">Sign out</button>
-          </form>
+          <div className="flex flex-wrap gap-3">
+            <a href={bookHref('members')} className="btn-primary">Book online</a>
+            <form method="post" action="/api/members/logout">
+              <button type="submit" className="btn-outline">Sign out</button>
+            </form>
+          </div>
         </div>
       </Section>
 
-      <Section tone="mist">
+      <Section tone="mist" className="!pb-28">
+        <RegisterServiceWorker />
+        <InstallAppCard />
         {member.access_training && (
           <a href="/members/training" className="group card mb-5 flex flex-col gap-4 overflow-hidden border-royal/40 p-7 transition hover:-translate-y-1 hover:border-royal sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -49,6 +59,25 @@ export default async function MembersHome() {
             </div>
             <span className="btn-primary shrink-0">Open my program →</span>
           </a>
+        )}
+        {reports.length > 0 && (
+          <div className="card mb-5 p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="eyebrow mb-1 text-royal">Testing</p>
+                <h2 className="text-3xl uppercase leading-tight">My reports</h2>
+              </div>
+              <a href={bookHref('members')} className="btn-primary">Book online</a>
+            </div>
+            <ul className="mt-4 divide-y divide-line">
+              {reports.map((r, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <span><span className="font-semibold">{r.title}</span> <span className="text-muted">· {new Date(r.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Melbourne' })}</span></span>
+                  {r.url ? <a href={r.url} className="font-display text-sm font-semibold uppercase tracking-wider text-royal hover:underline">Open →</a> : <span className="text-sm text-muted">Link expired – ask your coach for a new one</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {pages.length > 0 && (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -129,6 +158,7 @@ export default async function MembersHome() {
           General information only, based on Football Australia&apos;s Training + Health guidance and the Perform+ program, with nutrition content from Compeat Nutrition. For an injury or health concern, see your doctor or physiotherapist.
         </p>
       </Section>
+      <BookOnlineFab source="members" />
     </>
   );
 }

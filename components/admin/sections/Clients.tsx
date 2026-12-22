@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { FLAG_LABEL, FLAG_TONE, HEARD_ABOUT, SCREENING_QUESTIONS, type FormFlag } from '@/lib/clients/screening';
+import type { ClientProgram } from '@/lib/training/client-programs';
 import { api, ApiError, fmtDate, fmtMoney, getParam, label, setParam, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast, type Column } from '../ui';
 import { ClientMovementPanel, ReportStatus, testList, type Report as MoveReport } from './Movement';
 import { ClientPerformancePanel, ClientTestingSnapshot, type HistoryT } from './Performance';
 
-type ProfileTab = 'overview' | 'testing' | 'movement' | 'bookings' | 'health' | 'notes';
+type ProfileTab = 'overview' | 'programs' | 'testing' | 'movement' | 'bookings' | 'health' | 'notes';
 
 /**
  * The client database. Everyone on the dashboard sees contact details and history.
@@ -238,11 +239,13 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
   const c = d.data?.customer;
   const perf = useApi<HistoryT>(can('performance:use') ? `/api/admin/performance/athletes/${id}` : null);
   const move = useApi<{ reports: MoveReport[] }>(can('movement:use') ? `/api/admin/movement?customer_id=${id}` : null);
+  const progs = useApi<{ programs: ClientProgram[] }>(`/api/admin/clients/${id}/programs`);
   const [tab, setTab] = useState<ProfileTab>('overview');
   const moves = move.data?.reports ?? [];
   const nextVisit = d.data?.appointments.filter((a) => a.status !== 'cancelled' && Date.parse(a.starts_at) > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
   const tabs: [ProfileTab, string, number | null][] = [
     ['overview', 'Overview', null],
+    ['programs', 'Programs', progs.data ? progs.data.programs.length : null],
     ...(can('performance:use') ? [['testing', 'Testing results', perf.data ? perf.data.tests.length : null] as [ProfileTab, string, number | null]] : []),
     ...(can('movement:use') ? [['movement', 'Movement analysis', move.data ? moves.length : null] as [ProfileTab, string, number | null]] : []),
     ['bookings', 'Bookings & payments', d.data ? d.data.appointments.length : null],
@@ -315,6 +318,20 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
                   </Panel>
                 )}
               </div>
+              <Panel title="Programs sent">
+                {progs.error ? <p className="text-sm text-muted">Programs aren’t available.</p> : !progs.data ? <Loading /> : (
+                  <div className="space-y-2 text-sm">
+                    {progs.data.programs.length === 0 ? <p className="text-muted">No programs sent yet.</p> : (
+                      <ul className="space-y-1">
+                        {progs.data.programs.slice(0, 3).map((p) => (
+                          <li key={p.id}><span className="font-medium">{p.name}</span> <span className="text-muted">· {p.source_label} · sent {fmtDate(p.sent_at, false)}</span> <Badge tone={PROGRAM_TONE[p.status] ?? 'neutral'}>{p.status}</Badge></li>
+                        ))}
+                      </ul>
+                    )}
+                    <button type="button" className="font-semibold text-royal hover:underline" onClick={() => setTab('programs')}>{progs.data.programs.length ? 'All programs' : 'Programs'} →</button>
+                  </div>
+                )}
+              </Panel>
               <Panel title="Health form and visits">
                 <div className="space-y-2 text-sm">
                   <p className="flex flex-wrap items-center gap-2"><FlagBadge flag={d.data.form} /><button type="button" className="font-semibold text-royal hover:underline" onClick={() => setTab('health')}>Health form →</button></p>
@@ -325,6 +342,7 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
             </>
           )}
 
+          {tab === 'programs' && (progs.error ? <ErrorNote message={progs.error} /> : !progs.data ? <Loading /> : <ClientProgramsPanel programs={progs.data.programs} />)}
           {tab === 'testing' && (perf.error ? <ErrorNote message={perf.error} /> : <ClientPerformancePanel customerId={id} history={perf.data ?? undefined} onChanged={perf.reload} />)}
           {tab === 'movement' && (move.error ? <ErrorNote message={move.error} /> : <ClientMovementPanel customerId={id} reports={move.data?.reports} />)}
           {tab === 'bookings' && (
@@ -421,6 +439,57 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
 }
 
 // ------------------------------------------------------------------ pre-visit form
+const PROGRAM_TONE: Record<string, 'neutral' | 'blue' | 'green' | 'amber' | 'red' | 'sky'> = { active: 'green', started: 'green', paused: 'amber', opened: 'blue', completed: 'neutral', cancelled: 'neutral', 'not opened': 'amber' };
+
+/** Every program this client has been sent – Training IQ, testing reports and movement reports – newest first. */
+function ClientProgramsPanel({ programs }: { programs: ClientProgram[] }) {
+  const [open, setOpen] = useState<string | null>(programs[0]?.id ?? null);
+  if (!programs.length) return <Empty title="No programs sent yet">Programs from Training IQ, Performance Testing and Movement Analysis all appear here.</Empty>;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">Everything this client has been sent, wherever it came from. Click one to see it exactly as sent.</p>
+      {programs.map((p) => (
+        <div key={p.id} className="rounded-xl border border-line bg-white">
+          <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-mist" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
+            <span>
+              <span className="font-semibold">{p.name}</span>
+              <span className="block text-xs text-muted">{p.source_label} · sent {fmtDate(p.sent_at)}{p.sent_by ? ` by ${p.sent_by}` : ''}{p.detail ? ` · ${p.detail}` : ''}</span>
+            </span>
+            <Badge tone={PROGRAM_TONE[p.status] ?? 'neutral'}>{p.status}</Badge>
+          </button>
+          {open === p.id && (
+            <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
+              {p.days?.map((d, i) => (
+                <div key={i}>
+                  <p className="font-semibold">{d.label}{d.title ? ` – ${d.title}` : ''}</p>
+                  {d.blocks.map((b, j) => (
+                    <div key={j} className="mt-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{b.name}</p>
+                      <ol className="space-y-0.5">
+                        {b.items.map((it, k) => <li key={k}><span className="font-medium">{it.name}</span>{it.rx ? <span className="text-muted"> – {it.rx}</span> : null}{it.notes ? <span className="text-muted"> · {it.notes}</span> : null}</li>)}
+                      </ol>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {p.phases?.map((ph, i) => (
+                <div key={i}>
+                  <p className="font-semibold">{ph.weeks ?? `Phase ${i + 1}`}</p>
+                  {ph.focus && <p className="text-muted">{ph.focus}</p>}
+                  <ol className="mt-1 space-y-1">
+                    {ph.items.map((it, k) => <li key={k}><span className="font-medium">{it.name}</span>{it.dose ? ` – ${it.dose}` : ''}{it.cue && <span className="block text-xs text-muted">{it.cue}</span>}</li>)}
+                  </ol>
+                </div>
+              ))}
+              {p.source === 'training_iq' && <p className="text-xs text-muted">Logged sessions and progress for this program are in Training IQ → Clients &amp; progress.</p>}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PreVisitPanel({ detail, busy, canSend, link, onSend, onReviewed, toast }: { detail: Detail; busy: boolean; canSend: boolean; link: string | null; onSend: (email: boolean) => void; onReviewed: () => Promise<void>; toast: (t: string, tone?: 'ok' | 'err') => void }) {
   const forms = detail.forms.filter((f) => f.status !== 'cancelled');
   const latest = forms.filter((f) => f.status === 'submitted').sort((a, b) => (b.submitted_at ?? '').localeCompare(a.submitted_at ?? ''))[0];

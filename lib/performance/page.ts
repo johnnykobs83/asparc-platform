@@ -1,3 +1,5 @@
+import { bookFabHtml, bookHref } from '../site/book-cta';
+import { env } from '../config/env';
 import { escapeHtml as esc } from '../integrations/resend';
 import { DOMAINS, REFS } from './catalog';
 import type { Band, DomainRubric, Finding } from './evaluate';
@@ -106,16 +108,16 @@ document.querySelectorAll('[data-choice]').forEach(function(b){b.addEventListene
    }).catch(function(){b.removeAttribute('disabled');if(choice==='book')location.href=b.getAttribute('href')});
 });});
 </script>
-</body></html>`;
+${bookFabHtml(bookHref('performance-report', env.siteUrl))}</body></html>`;
 }
 
 export function expiredPage(): string {
-  return `${HEAD('Report link expired')}<main style="margin-top:40px"><section class="card" style="text-align:center"><img src="/brand/asparc-logo.jpg" alt="ASPARC" style="height:80px"><h2 style="margin-top:12px">This link has expired</h2><p class="muted">Report links are private and expire after 30 days. Ask your ASPARC coach to send you a new one.</p></section></main></body></html>`;
+  return `${HEAD('Report link expired')}<main style="margin-top:40px"><section class="card" style="text-align:center"><img src="/brand/asparc-logo.jpg" alt="ASPARC" style="height:80px"><h2 style="margin-top:12px">This link has expired</h2><p class="muted">Report links are private and expire after 30 days. Ask your ASPARC coach to send you a new one.</p></section></main>${bookFabHtml(bookHref('performance-report', env.siteUrl))}</body></html>`;
 }
 
 /** Public sign-up form from a team's link: the athlete (or a parent) adds their own details. */
 export function joinPage(team: { name: string; age_group: string | null } | null, token: string): string {
-  if (!team) return `${HEAD('Sign-up link not active')}<main style="margin-top:40px"><section class="card" style="text-align:center"><img src="/brand/asparc-logo.jpg" alt="ASPARC" style="height:80px"><h2 style="margin-top:12px">This sign-up link isn’t active</h2><p class="muted">Ask your coach for a new link.</p></section></main></body></html>`;
+  if (!team) return `${HEAD('Sign-up link not active')}<main style="margin-top:40px"><section class="card" style="text-align:center"><img src="/brand/asparc-logo.jpg" alt="ASPARC" style="height:80px"><h2 style="margin-top:12px">This sign-up link isn’t active</h2><p class="muted">Ask your coach for a new link.</p></section></main>${bookFabHtml(bookHref('performance-report', env.siteUrl))}</body></html>`;
   return `${HEAD(`Join ${team.name}`)}
 <header class="top"><div class="in"><img src="/brand/asparc-logo.jpg" alt="ASPARC"><h1>Join ${esc(team.name)}</h1><p>ASPARC performance testing${team.age_group ? ` · ${esc(team.age_group)}` : ''}</p></div></header>
 <main><section class="card"><form id="f" novalidate>
@@ -149,5 +151,5 @@ f.addEventListener('submit',function(e){e.preventDefault();var fd=new FormData(f
   f.hidden=true;var d=document.getElementById('done');d.hidden=false;d.textContent='Thanks! You’re on the '+x.j.team+' list. Your coach will send your report after testing.';
  }).catch(function(){btn.disabled=false;document.getElementById('err').textContent='Couldn’t send. Check your connection and try again.'});
 });
-</script></body></html>`;
+</script>${bookFabHtml(bookHref('performance-report', env.siteUrl))}</body></html>`;
 }

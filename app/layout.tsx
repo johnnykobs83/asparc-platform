@@ -14,6 +14,9 @@ export const metadata: Metadata = {
   description: `${BRAND.fullName} – sports performance, athlete development, rehabilitation and recovery in ${BRAND.location}. ${BRAND.supporting}`,
   openGraph: { type: 'website', siteName: BRAND.name, locale: 'en_AU', images: [{ url: BRAND.logo.src ?? '/brand/asparc-logo.jpg', width: BRAND.logo.width, height: BRAND.logo.height, alt: BRAND.logo.alt }] },
   robots: { index: true, follow: true },
+  // Added to a phone's home screen, ASPARC opens full-screen like an app (see app/manifest.ts).
+  appleWebApp: { capable: true, title: 'ASPARC', statusBarStyle: 'default' },
+  applicationName: 'ASPARC',
 };
 
 export const viewport: Viewport = { themeColor: BRAND.colors.charcoal, width: 'device-width', initialScale: 1 };
