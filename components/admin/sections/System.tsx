@@ -4,21 +4,24 @@ import { useState } from 'react';
 import { ApiError, api, fmtDate, fmtMoney, label, useApi } from '../api';
 import { BarList } from '../charts';
 import type { Me } from '../AdminApp';
+import { BankTransfersPanel } from './BankTransfers';
 import { Badge, Button, DataTable, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast } from '../ui';
 
 type Can = (p: string) => boolean;
 
 /* ------------------------------------------------------------ REVENUE */
-export function RevenueSection() {
-  const { data, error, loading } = useApi<{ connected: boolean; totalCents: number; gstCents?: number; payments: { id: string; description: string | null; amount_cents: number; refunded_cents?: number; tax_cents?: number | null; status: string; paid_at: string | null; provider_ref: string }[] }>('/api/admin/revenue');
+export function RevenueSection({ can }: { can: Can }) {
+  const { data, error, loading, reload } = useApi<{ connected: boolean; totalCents: number; gstCents?: number; payments: { id: string; description: string | null; amount_cents: number; refunded_cents?: number; tax_cents?: number | null; status: string; paid_at: string | null; provider_ref: string; provider?: string }[] }>('/api/admin/revenue');
   return (
     <>
-      <PageHeader title="Revenue" description="Revenue is reported only from real payment records received from Stripe. No figures are estimated." />
+      <PageHeader title="Revenue" description="Revenue is reported only from real payment records: card payments from Stripe and bank transfers you’ve ticked off. No figures are estimated." />
+      <BankTransfersPanel canSetUp={can('finance:manage')} onPaid={() => void reload()} />
+      <div className="h-5" />
       {error && <ErrorNote message={error} />}
       {loading && !data && <Loading />}
       {data && !data.connected && (
-        <Empty title="Payments are not connected yet">
-          Revenue reporting activates in <strong>Phase 4</strong> when Stripe is connected (the STRIPE_WEBHOOK_SECRET from the Stripe webhook). Until then, payments are handled outside the platform and nothing is shown here.
+        <Empty title="No payments recorded yet">
+          Card payments appear here once Stripe is connected (the STRIPE_WEBHOOK_SECRET from the Stripe webhook). Bank transfers appear as soon as you mark one received above.
         </Empty>
       )}
       {data?.connected && (
@@ -33,6 +36,7 @@ export function RevenueSection() {
             search={(p) => `${p.description ?? ''} ${p.provider_ref}`}
             columns={[
               { key: 'd', header: 'Description', render: (p) => p.description ?? '–' },
+              { key: 'm', header: 'Method', render: (p) => (p.provider === 'bank_transfer' ? 'Bank transfer' : 'Card (Stripe)') },
               { key: 'a', header: 'Amount', render: (p) => (p.refunded_cents ? <>{fmtMoney(p.amount_cents)} <span className="text-xs text-muted">({fmtMoney(p.refunded_cents)} refunded)</span></> : fmtMoney(p.amount_cents)) },
               { key: 'g', header: 'GST', render: (p) => (p.tax_cents == null ? '–' : fmtMoney(p.tax_cents)) },
               { key: 's', header: 'Status', render: (p) => <Badge tone={p.status === 'succeeded' ? 'green' : 'neutral'}>{label(p.status)}</Badge> },

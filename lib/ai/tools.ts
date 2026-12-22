@@ -1,3 +1,5 @@
+import { env } from '../config/env';
+import { bankTransferEligible } from '../payments/bank-transfer';
 import { db } from '../db';
 import type { Attribution, Conversation } from '../db/types';
 import { searchKnowledgeItems } from '../kb/service';
@@ -238,8 +240,10 @@ export async function executeTool(name: string, rawArgs: string, rt: ToolRuntime
     case 'get_payment_link': {
       const s = rt.ctx.services.find((x) => x.slug === str('service_slug'));
       if (s?.payment_link_url && s.price_status === 'approved') {
-        rt.actions.push({ type: 'payment_link', url: s.payment_link_url, label: `Pay securely – ${s.name}` });
-        return { available: true, note: 'Secure link shown. Do not say payment is complete.' };
+        // Over $200 the link goes to ASPARC's pay page: bank transfer / PayID (no card fees) or card.
+        const bank = bankTransferEligible(s.price_cents);
+        rt.actions.push({ type: 'payment_link', url: bank ? `${env.siteUrl}/pay/${s.slug}` : s.payment_link_url, label: `Pay securely – ${s.name}` });
+        return { available: true, note: bank ? 'Payment page shown: they can pay by bank transfer (PayID) or card. Do not say payment is complete.' : 'Secure link shown. Do not say payment is complete.' };
       }
       return { available: false, note: 'Online payment is not yet available for this service.' };
     }

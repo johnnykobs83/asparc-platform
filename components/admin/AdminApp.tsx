@@ -52,7 +52,7 @@ export function AdminApp({ section }: { section: string }) {
       case 'performance': return can('performance:use') ? <PerformanceSection can={can} /> : <NoAccess />;
       case 'academy': return (<><FootballAcademySection can={can} /><AcademySection can={can} /></>);
       case 'marketing': return can('marketing:manage') ? <MarketingSection /> : <NoAccess />;
-      case 'revenue': return can('revenue:view') ? <RevenueSection /> : <NoAccess />;
+      case 'revenue': return can('revenue:view') ? <RevenueSection can={can} /> : <NoAccess />;
       case 'knowledge-base': return <KnowledgeSection can={can} />;
       case 'pricing': return <PricingSection can={can} />;
       case 'notifications': return <NotificationsSection can={can} onChange={unread.reload} />;

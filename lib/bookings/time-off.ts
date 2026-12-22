@@ -63,7 +63,7 @@ export function spanOf(v: z.output<typeof TimeOffInput>): { starts_at: string; e
 
 /** "Mon 5 Jan – Fri 9 Jan" or "Tue 6 Jan, 1:00 pm – 3:00 pm". */
 export function describeTimeOff(t: Pick<PractitionerTimeOff, 'starts_at' | 'ends_at' | 'all_day'>): string {
-  const day = (iso: string | Date) => formatMelbourne(iso, { weekday: 'short', day: 'numeric', month: 'short' });
+  const day = (iso: string | Date) => formatMelbourne(iso, { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
   const time = (iso: string) => formatMelbourne(iso, { hour: 'numeric', minute: '2-digit' });
   if (t.all_day) {
     const first = melbourneDate(new Date(t.starts_at));

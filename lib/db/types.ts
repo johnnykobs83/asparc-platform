@@ -298,7 +298,7 @@ export interface AcademyRegistration {
 export interface Payment {
   id: Uuid;
   customer_id: Uuid | null;
-  provider: 'stripe';
+  provider: 'stripe' | 'bank_transfer';
   provider_ref: string;
   description: string | null;
   amount_cents: number;
@@ -312,6 +312,30 @@ export interface Payment {
   /** Refunded or credited so far (partial refunds, invoice credit notes). */
   refunded_cents?: number;
   created_at: Iso;
+}
+
+/** A bank transfer / PayID payment the client said they'd make (amounts over $200 – no card fees). */
+export interface BankTransfer {
+  id: Uuid;
+  /** What the client puts in the transfer description, e.g. ASP-7KQ3MX. */
+  reference: string;
+  academy_enrolment_id: Uuid | null;
+  service_id: Uuid | null;
+  service_slug: string | null;
+  customer_id: Uuid | null;
+  payer_name: string;
+  payer_email: string | null;
+  payer_phone: string | null;
+  description: string;
+  amount_cents: number;
+  status: 'awaiting' | 'received' | 'cancelled';
+  due_at: Iso;
+  received_at: Iso | null;
+  received_by: string | null;
+  payment_id: Uuid | null;
+  note: string | null;
+  created_at: Iso;
+  updated_at: Iso;
 }
 
 /** What a payment actually brought in: nothing unless it succeeded, less any partial refund or credit. */
@@ -1023,6 +1047,7 @@ export interface PerfReport {
 
 export interface Tables {
   practitioner_time_off: PractitionerTimeOff;
+  bank_transfers: BankTransfer;
   customers: Customer;
   academy_sessions: AcademySession;
   academy_enrolments: AcademyEnrolment;

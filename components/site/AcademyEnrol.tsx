@@ -35,6 +35,8 @@ interface Done {
   reference: string;
   status: 'awaiting_payment' | 'waitlist';
   pay_url: string | null;
+  /** Over $200: ASPARC's pay page – bank transfer / PayID (no card fees) or card. */
+  bank_url?: string | null;
   price_cents: number | null;
 }
 
@@ -299,7 +301,18 @@ export function AcademyEnrol() {
                     : 'Your child’s place is held. We’ve emailed you the details.'}
                 </p>
                 {done.status !== 'waitlist' &&
-                  (done.pay_url ? (
+                  (done.bank_url ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a href={done.bank_url} className="btn-primary">
+                        Pay {money(done.price_cents)} by bank transfer
+                      </a>
+                      {done.pay_url && (
+                        <a href={done.pay_url} className="text-sm font-semibold text-royal underline underline-offset-2">
+                          or pay by card
+                        </a>
+                      )}
+                    </div>
+                  ) : done.pay_url ? (
                     <a href={done.pay_url} className="btn-primary">
                       Pay {money(done.price_cents)} and confirm the place
                     </a>

@@ -205,15 +205,28 @@ export function OfferPrice({ s, dark = false, size = 'lg' }: { s: Service; dark?
   );
 }
 
-/** The Stripe payment link for a service, when it can be paid for online. */
-export function payUrl(s: Pick<Service, 'payment_link_url' | 'price_status' | 'availability'>): string | null {
-  return s.payment_link_url && s.price_status === 'approved' && s.availability === 'available' ? s.payment_link_url : null;
+/** Over this ($200), a service's "Pay" button opens ASPARC's own pay page, which offers bank transfer / PayID (no card fees). */
+const BANK_TRANSFER_OVER_CENTS = 20000;
+
+/**
+ * Where "Pay online" goes for a service, when it can be paid for online: the Stripe payment link,
+ * or for anything over $200 the /pay page (bank transfer first, card as the other option).
+ */
+export function payUrl(s: Pick<Service, 'payment_link_url' | 'price_status' | 'availability' | 'slug' | 'price_cents'>): string | null {
+  if (!s.payment_link_url || s.price_status !== 'approved' || s.availability !== 'available') return null;
+  return s.price_cents != null && s.price_cents > BANK_TRANSFER_OVER_CENTS ? `/pay/${s.slug}` : s.payment_link_url;
 }
 
-/** "Pay online" – opens the service's Stripe checkout in a new tab. */
+/** "Pay online" – the service's Stripe checkout in a new tab, or ASPARC's pay page for amounts over $200. */
 export function PayLink({ s, className = 'btn-outline-dark', children = 'Pay online' }: { s: Service; className?: string; children?: ReactNode }) {
   const url = payUrl(s);
   if (!url) return null;
+  if (url.startsWith('/'))
+    return (
+      <Link href={url} className={className} aria-label={`Pay for ${s.name} – bank transfer or card`}>
+        {children}
+      </Link>
+    );
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" className={className} aria-label={`Pay online for ${s.name} (opens Stripe secure checkout)`}>
       {children}

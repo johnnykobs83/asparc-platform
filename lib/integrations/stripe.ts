@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { confirmAcademyPlace } from '../academy/confirm';
 import { env } from '../config/env';
 import { db } from '../db';
 import type { Payment } from '../db/types';
@@ -150,20 +151,6 @@ async function onCheckoutSession(type: string, session: Record<string, unknown>,
     });
   }
   return `payment ${status}`;
-}
-
-/** Marks an Academy enrolment paid and confirmed when its Payment Link payment succeeds. Safe to repeat. */
-async function confirmAcademyPlace(reference: string | null, paymentRef: string, paidAt: string | null) {
-  if (!reference || !/^[0-9a-f-]{36}$/i.test(reference)) return null;
-  const e = await db().get('academy_enrolments', reference).catch(() => null);
-  if (!e) return null;
-  if (e.paid_at) return e;
-  return db().update('academy_enrolments', e.id, {
-    paid_at: paidAt ?? new Date().toISOString(),
-    payment_ref: paymentRef.slice(0, 200),
-    // A waitlisted or cancelled enrolment stays as it is: staff sort those out (and refund if needed).
-    status: e.status === 'awaiting_payment' ? 'confirmed' : e.status,
-  });
 }
 
 async function onChargeRefunded(charge: Record<string, unknown>) {

@@ -5,6 +5,7 @@ import { HttpError } from '../http/respond';
 import { emailLayout, escapeHtml as esc, sendEmail } from '../integrations/resend';
 import { notify } from '../notifications/service';
 import { addDays, melbourneDate } from '../time/melbourne';
+import { academyTransferUrl } from '../payments/bank-transfer';
 import { sendIntakeIfDue } from '../clients/intake';
 import { listServices } from '../kb/service';
 import { GST_REGISTERED } from '../brand';
@@ -185,21 +186,33 @@ export async function enrol(raw: unknown) {
     linkPath: '/admin/academy',
   }).catch((e) => console.error('[academy] notify failed', e));
 
-  const payUrl = service.payment_link_url && status !== 'waitlist' ? payLink(service.payment_link_url, enrolment.id, v.email) : null;
-  const email = await emailParent(v.parent_name, v.email, { athlete: v.athlete_name, what, when, price: dollars, status, payUrl, start: v.package === 'casual' ? null : ACADEMY.term }).catch(() => 'failed' as const);
+  // Over $200 the parent can pay by bank transfer / PayID instead (no card fees for ASPARC);
+  // card stays the other option unless Johnny has switched it off for those amounts.
+  const bank = await academyTransferUrl(enrolment).catch(() => null);
+  const bankUrl = bank?.url ?? null;
+  const payUrl = service.payment_link_url && status !== 'waitlist' && (!bank || bank.card_too) ? payLink(service.payment_link_url, enrolment.id, v.email) : null;
+  const email = await emailParent(v.parent_name, v.email, { athlete: v.athlete_name, what, when, price: dollars, status, payUrl, bankUrl, start: v.package === 'casual' ? null : ACADEMY.term }).catch(() => 'failed' as const);
   // The pre-visit health form – the parent fills it in for their child.
   const form = await sendIntakeIfDue(customer.id, new Date().toISOString(), 'academy enrolment');
 
-  return { id: enrolment.id, reference: enrolment.id.slice(0, 8).toUpperCase(), status, pay_url: payUrl, price_cents: price, email, pre_visit_form: form };
+  return { id: enrolment.id, reference: enrolment.id.slice(0, 8).toUpperCase(), status, pay_url: payUrl, bank_url: bankUrl ? `/pay/academy/${enrolment.id}` : null, price_cents: price, email, pre_visit_form: form };
 }
 
 /** Stripe Payment Links accept a reference and the customer's email in the URL. */
 const payLink = (base: string, ref: string, email: string) => {
   const u = new URL(base);
   u.searchParams.set('client_reference_id', ref);
-  u.searchParams.set('prefilled_email', email);
+  if (email) u.searchParams.set('prefilled_email', email);
   return u.toString();
 };
+
+/** The Stripe card checkout for an enrolment (the pay page offers it beside bank transfer). */
+export async function academyCardUrl(e: Pick<AcademyEnrolment, 'id' | 'package' | 'customer_id'>): Promise<string | null> {
+  const service = (await packageServices()).get(e.package) ?? null;
+  if (!service?.payment_link_url) return null;
+  const parent = await db().get('customers', e.customer_id).catch(() => null);
+  return payLink(service.payment_link_url, e.id, parent?.email ?? '');
+}
 
 async function upsertParent(v: z.output<typeof EnrolInput>): Promise<Customer> {
   const repo = db();
@@ -225,22 +238,30 @@ async function upsertParent(v: z.output<typeof EnrolInput>): Promise<Customer> {
 async function emailParent(
   name: string,
   to: string,
-  d: { athlete: string; what: string; when: string; price: string | null; status: AcademyEnrolment['status']; payUrl: string | null; start: string | null },
+  d: { athlete: string; what: string; when: string; price: string | null; status: AcademyEnrolment['status']; payUrl: string | null; bankUrl?: string | null; start: string | null },
 ): Promise<'sent' | 'not_configured' | 'failed'> {
   const waitlist = d.status === 'waitlist';
   const lead = waitlist
     ? `Thanks for enrolling ${d.athlete} in the ${ACADEMY.name}. The session you chose is full right now, so ${d.athlete} is on the waitlist. We’ll contact you as soon as a place opens up or to offer another session – nothing is payable yet.`
     : `Thanks for enrolling ${d.athlete} in the ${ACADEMY.name}. Their place is held for you.`;
   const lines = [d.what, d.when, d.start ? `Starts ${d.start} at ${ACADEMY.venue}` : `At ${ACADEMY.venue}`, d.price && !waitlist ? `Price: ${d.price}${GST_REGISTERED ? ' (incl. GST)' : ''}` : ''].filter(Boolean);
-  const pay = waitlist ? '' : d.payUrl ? 'Please complete payment to confirm the place.' : 'We’ll send you the payment details shortly to confirm the place.';
+  // Over $200 the link goes to ASPARC's pay page: bank transfer / PayID or card, the parent's choice.
+  const link = waitlist ? null : (d.bankUrl ?? d.payUrl);
+  const pay = waitlist
+    ? ''
+    : d.bankUrl
+      ? 'Please complete payment to confirm the place. You can pay by bank transfer (PayID) or by card.'
+      : d.payUrl
+        ? 'Please complete payment to confirm the place.'
+        : 'We’ll send you the payment details shortly to confirm the place.';
   const r = await sendEmail({
     to: [to],
     subject: waitlist ? `${d.athlete} is on the ASPARC Academy waitlist` : `${d.athlete}’s place in the ASPARC Football Performance Academy`,
-    text: `Hi ${name},\n\n${lead}\n\n${lines.join('\n')}\n\n${pay}${d.payUrl ? `\n${d.payUrl}` : ''}\n\nWe’ll also send a short pre-visit health form to fill in for ${d.athlete} before their first session.\n\nASPARC`,
+    text: `Hi ${name},\n\n${lead}\n\n${lines.join('\n')}\n\n${pay}${link ? `\n${link}` : ''}\n\nWe’ll also send a short pre-visit health form to fill in for ${d.athlete} before their first session.\n\nASPARC`,
     html: emailLayout(
       waitlist ? 'You’re on the waitlist' : 'Enrolment received',
       `<p>Hi ${esc(name)},</p><p>${esc(lead)}</p><p>${lines.map(esc).join('<br>')}</p>${pay ? `<p>${esc(pay)}</p>` : ''}<p style="color:#5b6472;font-size:13px">We’ll also send a short pre-visit health form to fill in for ${esc(d.athlete)} before their first session.</p>`,
-      d.payUrl ? { label: 'Pay and confirm the place', url: d.payUrl } : undefined,
+      link ? { label: d.bankUrl ? 'Choose how to pay' : 'Pay and confirm the place', url: link } : undefined,
     ),
     entityType: 'academy_enrolment',
   });
