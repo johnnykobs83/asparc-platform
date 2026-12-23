@@ -37,6 +37,7 @@ export const PERMISSIONS = {
   'clients:view': ['owner', 'manager', 'staff'],
   'clients:write': ['owner', 'manager', 'staff'],
   'clients:health': ['owner', 'manager'],
+  'clients:import': ['owner', 'manager'],
   'planner:view': ['owner', 'manager', 'staff'],
   'planner:write': ['owner', 'manager'],
   'members:view': ['owner', 'manager', 'staff'],

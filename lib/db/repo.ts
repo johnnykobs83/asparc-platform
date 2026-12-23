@@ -24,6 +24,8 @@ export interface ListOptions<T extends TableName> {
 export interface Repo {
   readonly kind: 'supabase' | 'local';
   insert<T extends TableName>(table: T, row: Partial<Row<T>>): Promise<Row<T>>;
+  /** Inserts several rows in one request (every row must have the same keys). */
+  insertMany<T extends TableName>(table: T, rows: Partial<Row<T>>[]): Promise<Row<T>[]>;
   update<T extends TableName>(table: T, id: string, patch: Partial<Row<T>>): Promise<Row<T> | null>;
   get<T extends TableName>(table: T, id: string): Promise<Row<T> | null>;
   findOne<T extends TableName>(table: T, eq: ListOptions<T>['eq']): Promise<Row<T> | null>;
@@ -49,6 +51,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
     address: null,
     emergency_contact_name: null,
     emergency_contact_phone: null,
+    external_ref: null,
     sport: null,
     club: null,
   },

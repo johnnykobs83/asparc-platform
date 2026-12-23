@@ -65,6 +65,12 @@ export class LocalRepo implements Repo {
     return true;
   }
 
+  async insertMany<T extends TableName>(table: T, rows: Partial<Row<T>>[]): Promise<Row<T>[]> {
+    const out: Row<T>[] = [];
+    for (const r of rows) out.push(await this.insert(table, r));
+    return out;
+  }
+
   async insert<T extends TableName>(table: T, row: Partial<Row<T>>): Promise<Row<T>> {
     const now = new Date().toISOString();
     const full = {

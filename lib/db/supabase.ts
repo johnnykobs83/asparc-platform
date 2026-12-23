@@ -67,6 +67,11 @@ export class SupabaseRepo implements Repo {
     return out[0];
   }
 
+  async insertMany<T extends TableName>(table: T, rows: Partial<Row<T>>[]): Promise<Row<T>[]> {
+    if (!rows.length) return [];
+    return this.request<Row<T>[]>('POST', table, rows, { Prefer: 'return=representation' });
+  }
+
   async update<T extends TableName>(table: T, id: string, patch: Partial<Row<T>>): Promise<Row<T> | null> {
     const q = new URLSearchParams({ id: `eq.${id}` });
     const out = await this.request<Row<T>[]>('PATCH', `${table}?${q}`, patch, { Prefer: 'return=representation' });
@@ -86,9 +91,18 @@ export class SupabaseRepo implements Repo {
   }
 
   async list<T extends TableName>(table: T, opts: ListOptions<T> = {}): Promise<Row<T>[]> {
-    const q = this.query(opts);
-    if (!opts.limit) q.set('limit', '1000');
-    return this.request<Row<T>[]>('GET', `${table}?${q}`);
+    const want = opts.limit ?? 1000;
+    // Supabase returns at most 1,000 rows per request, so larger lists are fetched page by page.
+    const PAGE = 1000;
+    const out: Row<T>[] = [];
+    for (let offset = 0; offset < want; offset += PAGE) {
+      const q = this.query({ ...opts, limit: Math.min(PAGE, want - offset) });
+      if (offset) q.set('offset', String(offset));
+      const page = await this.request<Row<T>[]>('GET', `${table}?${q}`);
+      out.push(...page);
+      if (page.length < Math.min(PAGE, want - offset)) break;
+    }
+    return out;
   }
 
   async count<T extends TableName>(table: T, opts: Omit<ListOptions<T>, 'limit' | 'orderBy'> = {}): Promise<number> {

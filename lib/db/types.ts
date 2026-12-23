@@ -114,6 +114,8 @@ export interface Customer {
   /** Marketing (migration 000019): when they last unsubscribed from news emails, and opting out of review requests. */
   marketing_unsubscribed_at?: Iso | null;
   review_opt_out?: boolean;
+  /** Where an imported client came from, e.g. "cliniko:7148078" (migration 000028). */
+  external_ref?: string | null;
   created_at: Iso;
   updated_at: Iso;
 }

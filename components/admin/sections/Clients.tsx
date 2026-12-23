@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FLAG_LABEL, FLAG_TONE, HEARD_ABOUT, SCREENING_QUESTIONS, type FormFlag } from '@/lib/clients/screening';
 import type { ClientProgram } from '@/lib/training/client-programs';
+import { ClientImport } from './ClientImport';
 import { api, ApiError, fmtDate, fmtMoney, getParam, label, setParam, useApi } from '../api';
 import { Badge, Button, DataTable, Drawer, Empty, ErrorNote, KV, Loading, Notice, PageHeader, Panel, Select, StatCard, useToast, type Column } from '../ui';
 import { ClientMovementPanel, ReportStatus, testList, type Report as MoveReport } from './Movement';
@@ -108,6 +109,7 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
   const data = useApi<{ clients: Row[] }>('/api/admin/clients');
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [show, setShow] = useState('all');
   const { toast, toastNode } = useToast();
 
@@ -160,7 +162,14 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
       <PageHeader
         title="Clients"
         description="Everyone who has booked, enquired or registered. Open a client to see their details, every booking, their pre-visit health form and notes."
-        actions={can('clients:write') ? <Button onClick={() => setAdding(true)}>+ Add client</Button> : undefined}
+        actions={
+          can('clients:write') || can('clients:import') ? (
+            <div className="flex flex-wrap gap-2">
+              {can('clients:import') && <Button variant="secondary" onClick={() => setImporting(true)}>Import from Cliniko</Button>}
+              {can('clients:write') && <Button onClick={() => setAdding(true)}>+ Add client</Button>}
+            </div>
+          ) : undefined
+        }
       />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Clients" value={all.length} />
@@ -191,6 +200,7 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
         empty={<Empty title="No clients yet">Clients appear here as soon as someone books, enquires or registers – or add one yourself.</Empty>}
       />
       {openId && <ClientDrawer id={openId} can={can} onClose={() => open(null)} onChanged={data.reload} toast={toast} />}
+      {importing && <ClientImport onClose={() => setImporting(false)} onDone={() => data.reload()} />}
       {adding && (
         <ClientEditor
           onClose={() => setAdding(false)}
