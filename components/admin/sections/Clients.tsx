@@ -53,6 +53,7 @@ interface Customer {
   emergency_contact_phone?: string | null;
   sport?: string | null;
   club?: string | null;
+  tags?: string[];
   created_at: string;
 }
 
