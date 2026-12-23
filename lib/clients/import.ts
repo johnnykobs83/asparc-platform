@@ -40,6 +40,9 @@ async function existingClients(): Promise<Existing> {
   for (const c of all as Customer[]) {
     if (c.external_ref) refs.set(c.external_ref, c.full_name);
     if (c.email) emails.set(c.email.toLowerCase(), c.full_name);
+    // Imported clients are matched by their import reference, not their phone: family members
+    // in the old system often share one mobile and must each come across.
+    if (c.external_ref) continue;
     const d = normalisePhoneDigits(digitsOnly(c.phone));
     if (d.length >= 8) phones.set(d, c.full_name);
   }

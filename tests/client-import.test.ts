@@ -8,9 +8,12 @@ import { adminCookie, freshDb, req } from './helpers';
 const PATIENTS = `\uFEFFPatient ID,First Name,Last Name,Preferred First Name,Date of Birth,Email,Address1,Address2,Address3,Suburb,State,Postcode,Emergency Contact,Mobile Phones,Home Phones,Work Phones,Other Phones,Accepts email marketing,Created At,Last Appointment,Medical Alerts,Medicare Number
 101,JANE,smith,,1990-02-03,Jane@Example.com,"1 Main St, Unit 2",,,Bundoora,VIC,3083,"Tom (husband) - 0411 222 333","=""0400 111 222""","=""""","=""""","=""""",true,2016-01-01 10:00:00 +1100,2023-05-01 09:00:00 +1000,Asthma,1234
 102,Kid,Smith,,2015-13-40,jane@example.com,,,,,,,,"=""""","=""9464 1238""","=""""","=""""",false,2017-01-01 10:00:00 +1100,2019-01-01 09:00:00 +1100,,
+104,Brother,Smith,,,,,,,,,,,"=""0400 111 222""","=""""","=""""","=""""",true,2018-01-01 10:00:00 +1100,,,
+"=""837977672515585890""",Long,Id,,,long@example.com,,,,,,,,"=""""","=""""","=""""","=""""",true,2018-01-01 10:00:00 +1100,,,
 103,Already,Here,,,,,,,,,,,"=""0499 000 111""","=""""","=""""","=""""",true,2018-01-01 10:00:00 +1100,,,
 `;
 const ATTENDEES = `Patient ID,Start Time,Appointment Type,Practitioner,Arrived,Cancellation Time,Note
+"=""837977672515585890""",2023-05-01 09:00:00 +1000,Follow Up,John Kobiela,true,,
 101,2023-05-01 09:00:00 +1000,Follow Up - Remedial Massage (approx. 30min),John Kobiela,true,,private note
 101,2023-04-01 09:00:00 +1100,Follow Up - Remedial Massage (approx. 30min),John Kobiela,,2023-03-30 10:00:00 +1100,
 999,2023-04-01 09:00:00 +1100,Other,Someone,true,,
@@ -18,7 +21,10 @@ const ATTENDEES = `Patient ID,Start Time,Appointment Type,Practitioner,Arrived,C
 
 test('Cliniko exports map to clean client records without health details', () => {
   const m = mapCliniko(parseCsv(PATIENTS), parseCsv(ATTENDEES), '23 Dec 2026');
-  assert.equal(m.clients.length, 3);
+  assert.equal(m.clients.length, 5);
+  const long = m.clients.find((c) => c.full_name === 'Long Id')!;
+  assert.equal(long.external_ref, 'cliniko:837977672515585890', 'long Cliniko IDs are unwrapped');
+  assert.equal(long.visits, 1);
   const [jane, kid] = m.clients;
   assert.equal(jane.full_name, 'Jane Smith');
   assert.equal(jane.email, 'jane@example.com');
@@ -55,7 +61,7 @@ test('import skips people already in ASPARC, is owner/manager only and safe to r
   assert.deepEqual(check.matches.map((m: { full_name: string; by: string }) => [m.full_name, m.by]), [['Already Here', 'mobile']]);
 
   const first = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows, tag: 'Body Tune' }, cookie: await adminCookie('owner') }))).json();
-  assert.equal(first.imported, 2);
+  assert.equal(first.imported, 4, 'family members sharing a mobile each come across');
   const jane = await db().findOne('customers', { email: 'jane@example.com' });
   assert.ok(jane && jane.consent_marketing && jane.external_ref === 'cliniko:101');
   assert.deepEqual(jane!.tags, ['Body Tune']);
@@ -65,7 +71,7 @@ test('import skips people already in ASPARC, is owner/manager only and safe to r
 
   const again = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows }, cookie: await adminCookie('manager') }))).json();
   assert.equal(again.imported, 0, 'nothing duplicated on a second run');
-  assert.equal((await db().list('customers', { limit: 100 })).length, 3);
+  assert.equal((await db().list('customers', { limit: 100 })).length, 5);
 
   const lonely = { ...rows[0], external_ref: 'cliniko:555', email: null, phone: null };
   const r3 = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows: [lonely] }, cookie: await adminCookie('owner') }))).json();

@@ -149,16 +149,16 @@ export function mapCliniko(patients: Record<string, string>[], attendees: Record
   const problems: string[] = [];
   const visits = new Map<string, Record<string, string>[]>();
   for (const a of attendees) {
-    const id = a['Patient ID']?.trim();
+    const id = unwrap(a['Patient ID']);
     if (!id) continue;
     (visits.get(id) ?? visits.set(id, []).get(id)!).push(a);
   }
-  const ids = new Set(patients.map((p) => p['Patient ID']?.trim()));
-  const unlinked = attendees.filter((a) => !ids.has(a['Patient ID']?.trim())).length;
+  const ids = new Set(patients.map((p) => unwrap(p['Patient ID'])));
+  const unlinked = attendees.filter((a) => !ids.has(unwrap(a['Patient ID']))).length;
 
   const clients: (ImportClient & { _created: string; _last: string; _shared?: string })[] = [];
   for (const p of patients) {
-    const id = p['Patient ID']?.trim();
+    const id = unwrap(p['Patient ID']);
     if (!id) { problems.push('A patient row has no Patient ID and was skipped.'); continue; }
     if (/E\+/i.test(id)) problems.push(`Patient ID ${id} looks shortened by a spreadsheet – export again without opening the file in Excel.`);
     const first = tidyName(p['Preferred First Name'] || p['First Name']);
