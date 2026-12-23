@@ -42,6 +42,7 @@ export interface ClientListRow {
   phone: string | null;
   sport: string | null;
   club: string | null;
+  tags: string[];
   is_guardian: boolean;
   consent_marketing: boolean;
   source: string;
@@ -92,6 +93,7 @@ export async function listClients(opts: { q?: string | null; limit?: number } = 
         phone: c.phone,
         sport: c.sport ?? null,
         club: c.club ?? null,
+        tags: c.tags ?? [],
         is_guardian: c.is_guardian,
         consent_marketing: c.consent_marketing,
         source: c.source,

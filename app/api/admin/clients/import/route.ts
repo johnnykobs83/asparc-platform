@@ -14,9 +14,9 @@ export const POST = handler(async (req) => {
   if (!body.success) throw new HttpError(422, 'Send between 1 and 250 rows at a time.');
   if (body.data.action === 'check') return json(await checkImport(body.data.rows));
   try {
-    return json(await importBatch(body.data.rows, { id: session.sub, name: session.name ?? session.email }));
+    return json(await importBatch(body.data.rows, { id: session.sub, name: session.name ?? session.email }, body.data.tag));
   } catch (e) {
-    if (e instanceof Error && /external_ref/.test(e.message)) throw new HttpError(503, 'Client import needs one database step first (migration 20261223000028_client_import.sql).');
+    if (e instanceof Error && /external_ref|tags/.test(e.message)) throw new HttpError(503, 'Client import needs one database step first (migrations 20261223000028 and 000029).');
     throw e;
   }
 });

@@ -23,7 +23,12 @@ export const ImportRow = z.object({
   note: z.string().trim().max(4000),
 });
 export type ImportRow = z.infer<typeof ImportRow>;
-export const ImportBatch = z.object({ action: z.enum(['check', 'import']), rows: z.array(z.unknown()).min(1).max(250) });
+export const ImportBatch = z.object({
+  action: z.enum(['check', 'import']),
+  rows: z.array(z.unknown()).min(1).max(250),
+  /** Category given to every imported client, e.g. "Body Tune". */
+  tag: z.string().trim().max(40).optional().transform((v) => v || null),
+});
 
 interface Existing { refs: Map<string, string>; emails: Map<string, string>; phones: Map<string, string> }
 
@@ -67,7 +72,7 @@ export async function checkImport(raw: unknown[]): Promise<{ matches: Match[] }>
 }
 
 /** Imports one batch: new clients plus their history note. */
-export async function importBatch(raw: unknown[], actor: { id: string | null; name: string }): Promise<{ imported: number; skipped: Match[] }> {
+export async function importBatch(raw: unknown[], actor: { id: string | null; name: string }, tag: string | null = null): Promise<{ imported: number; skipped: Match[] }> {
   const rows = parseRows(raw);
   const ex = await existingClients();
   const skipped: Match[] = [];
@@ -102,6 +107,7 @@ export async function importBatch(raw: unknown[], actor: { id: string | null; na
       emergency_contact_name: r.emergency_contact_name,
       emergency_contact_phone: r.emergency_contact_phone,
       external_ref: r.external_ref,
+      tags: tag ? [tag] : [],
     })),
   );
   const byRef = new Map(created.map((c) => [c.external_ref, c.id]));

@@ -116,6 +116,8 @@ export interface Customer {
   review_opt_out?: boolean;
   /** Where an imported client came from, e.g. "cliniko:7148078" (migration 000028). */
   external_ref?: string | null;
+  /** Client categories, e.g. ["Body Tune"] (migration 000029). */
+  tags?: string[];
   created_at: Iso;
   updated_at: Iso;
 }

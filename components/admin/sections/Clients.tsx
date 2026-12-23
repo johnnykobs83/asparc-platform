@@ -24,6 +24,7 @@ interface Row {
   phone: string | null;
   sport: string | null;
   club: string | null;
+  tags?: string[];
   is_guardian: boolean;
   consent_marketing: boolean;
   created_at: string;
@@ -126,7 +127,9 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
       case 'no_form': return all.filter((r) => r.next_visit && ['missing', 'sent', 'expired'].includes(r.form));
       case 'upcoming': return all.filter((r) => r.next_visit);
       case 'marketing': return all.filter((r) => r.consent_marketing);
-      default: return all;
+      default:
+        if (show.startsWith('tag:')) return all.filter((r) => (r.tags ?? []).includes(show.slice(4)));
+        return all;
     }
   }, [data.data, show]);
 
@@ -144,6 +147,7 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
         <span>
           <span className="font-medium">{r.full_name}</span>
           {r.is_guardian && <span className="ml-1.5 text-xs text-muted">(parent)</span>}
+          {(r.tags ?? []).map((t) => <Badge key={t} tone="sky" className="ml-1.5">{t}</Badge>)}
           <span className="block text-xs text-muted">{[r.email, r.phone].filter(Boolean).join(' · ')}</span>
         </span>
       ),
@@ -194,6 +198,7 @@ export function ClientsSection({ can }: { can: (p: string) => boolean }) {
               ['review', 'Form needs review'],
               ['no_form', 'Coming in without a form'],
               ['marketing', 'Opted in to marketing'],
+              ...[...new Set(all.flatMap((r) => r.tags ?? []))].sort().map((t) => [`tag:${t}`, `${t} clients`] as [string, string]),
             ]}
           />
         }
@@ -263,7 +268,7 @@ function ClientDrawer({ id, can, onClose, onChanged, toast }: { id: string; can:
     ['notes', 'Notes', d.data ? d.data.notes.length : null],
   ];
   return (
-    <Drawer open onClose={onClose} wide title={c ? <span className="flex flex-wrap items-center gap-2">{c.full_name} <FlagBadge flag={d.data!.form} /></span> : 'Client'}>
+    <Drawer open onClose={onClose} wide title={c ? <span className="flex flex-wrap items-center gap-2">{c.full_name} {(c.tags ?? []).map((t) => <Badge key={t} tone="sky">{t} client</Badge>)} <FlagBadge flag={d.data!.form} /></span> : 'Client'}>
       {d.loading && !d.data && <Loading />}
       {d.error && <ErrorNote message={d.error} />}
       {d.data && c && (

@@ -54,10 +54,11 @@ test('import skips people already in ASPARC, is owner/manager only and safe to r
   const check = await (await POST(req('/api/admin/clients/import', { body: { action: 'check', rows }, cookie: await adminCookie('owner') }))).json();
   assert.deepEqual(check.matches.map((m: { full_name: string; by: string }) => [m.full_name, m.by]), [['Already Here', 'mobile']]);
 
-  const first = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows }, cookie: await adminCookie('owner') }))).json();
+  const first = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows, tag: 'Body Tune' }, cookie: await adminCookie('owner') }))).json();
   assert.equal(first.imported, 2);
   const jane = await db().findOne('customers', { email: 'jane@example.com' });
   assert.ok(jane && jane.consent_marketing && jane.external_ref === 'cliniko:101');
+  assert.deepEqual(jane!.tags, ['Body Tune']);
   const notes = await db().list('client_notes', { eq: { customer_id: jane!.id } });
   assert.equal(notes.length, 1);
   assert.match(notes[0].body, /patient ID 101/);

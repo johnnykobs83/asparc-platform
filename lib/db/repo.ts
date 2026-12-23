@@ -52,6 +52,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
     emergency_contact_name: null,
     emergency_contact_phone: null,
     external_ref: null,
+    tags: [],
     sport: null,
     club: null,
   },

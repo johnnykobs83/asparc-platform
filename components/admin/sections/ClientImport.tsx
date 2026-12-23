@@ -22,6 +22,7 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; imported: number; skipped: number } | null>(null);
   const [finished, setFinished] = useState(false);
+  const [tag, setTag] = useState('Body Tune');
 
   async function readFile(f: File | undefined, kind: 'patients' | 'attendees') {
     setErr(null); setMapped(null); setMatches(null);
@@ -36,7 +37,7 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
     if (!patients) return;
     setErr(null); setBusy('Checking against your clients…');
     try {
-      const m = mapCliniko(patients, attendees ?? [], new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
+      const m = mapCliniko(patients, attendees ?? [], new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }), tag.trim() ? `Cliniko (${tag.trim()})` : 'Cliniko');
       const found: Match[] = [];
       for (let i = 0; i < m.clients.length; i += 250) {
         const r = await api<{ matches: Match[] }>('/api/admin/clients/import', { body: { action: 'check', rows: m.clients.slice(i, i + 250).map(toRow) } });
@@ -57,7 +58,7 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
     setProgress({ done: 0, imported, skipped });
     try {
       for (let i = 0; i < todo.length; i += BATCH) {
-        const r = await api<{ imported: number; skipped: Match[] }>('/api/admin/clients/import', { body: { action: 'import', rows: todo.slice(i, i + BATCH).map(toRow) } });
+        const r = await api<{ imported: number; skipped: Match[] }>('/api/admin/clients/import', { body: { action: 'import', rows: todo.slice(i, i + BATCH).map(toRow), tag: tag.trim() || undefined } });
         imported += r.imported; skipped += r.skipped.length;
         setProgress({ done: Math.min(i + BATCH, todo.length), imported, skipped });
       }
@@ -83,6 +84,10 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
             {patients && <p className="text-success">✓ {patients.length.toLocaleString('en-AU')} patients read</p>}
             <label className="block font-medium">Attendees export (optional – adds visit history)<input type="file" accept=".csv,text/csv" className={`${input} mt-1`} onChange={(e) => readFile(e.target.files?.[0], 'attendees')} /></label>
             {attendees && <p className="text-success">✓ {attendees.length.toLocaleString('en-AU')} appointments read</p>}
+            <label className="block font-medium">Categorise these clients as
+              <input className="mt-1 w-full rounded-lg border border-line px-3 py-2" value={tag} maxLength={40} onChange={(e) => setTag(e.target.value)} placeholder="e.g. Body Tune" />
+              <span className="mt-1 block text-xs font-normal text-muted">Shown on each client and as a filter in Clients.</span>
+            </label>
             <Notice>Only contact details and a visit-history note come across. Medicare numbers, medical alerts, treatment notes and account balances are left out. Clients who said no to email marketing in Cliniko are not opted in; everyone else is.</Notice>
             <Button onClick={check} disabled={!patients || !!busy}>{busy ?? 'Check the files'}</Button>
           </>
@@ -92,7 +97,7 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
         {mapped && matches && !finished && (
           <>
             <div className="grid gap-2 sm:grid-cols-3">
-              <Stat label="New clients to import" value={newCount} strong />
+              <Stat label={`New clients to import${tag.trim() ? ` as ${tag.trim()}` : ''}`} value={newCount} strong />
               <Stat label="Already in ASPARC (skipped)" value={matches.length} />
               <Stat label="Patients in the file" value={mapped.patients} />
               <Stat label="Opted in to marketing" value={fresh.filter((c) => c.consent_marketing).length} />
