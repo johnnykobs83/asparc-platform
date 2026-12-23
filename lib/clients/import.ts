@@ -46,7 +46,7 @@ async function existingClients(): Promise<Existing> {
   return { refs, emails, phones };
 }
 
-export interface Match { external_ref: string; full_name: string; by: 'already imported' | 'email' | 'mobile'; existing: string }
+export interface Match { external_ref: string; full_name: string; by: 'already imported' | 'email' | 'mobile' | 'no email or phone'; existing: string }
 
 function matchOf(r: ImportRow, ex: Existing): Match | null {
   if (ex.refs.has(r.external_ref)) return { external_ref: r.external_ref, full_name: r.full_name, by: 'already imported', existing: ex.refs.get(r.external_ref)! };
@@ -81,6 +81,8 @@ export async function importBatch(raw: unknown[], actor: { id: string | null; na
   for (const r of rows) {
     const m = matchOf(r, ex);
     if (m) { skipped.push(m); continue; }
+    // Every client needs an email or a phone (database rule customers_contactable).
+    if (!r.email && !r.phone) { skipped.push({ external_ref: r.external_ref, full_name: r.full_name, by: 'no email or phone', existing: '' }); continue; }
     // The unique email rule also applies inside a batch.
     if (r.email && seenEmail.has(r.email)) r.email = null;
     if (r.email) seenEmail.add(r.email);

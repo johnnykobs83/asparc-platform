@@ -53,7 +53,7 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
     if (!mapped || !matches) return;
     setErr(null); setBusy('Importing…');
     const skip = new Set(matches.map((m) => m.external_ref));
-    const todo = mapped.clients.filter((c) => !skip.has(c.external_ref));
+    const todo = mapped.clients.filter((c) => !skip.has(c.external_ref) && (c.email || c.phone));
     let imported = 0; let skipped = matches.length;
     setProgress({ done: 0, imported, skipped });
     try {
@@ -69,8 +69,12 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
     } finally { setBusy(null); }
   }
 
-  const newCount = mapped && matches ? mapped.clients.length - matches.length : 0;
-  const fresh = mapped && matches ? mapped.clients.filter((c) => !new Set(matches.map((m) => m.external_ref)).has(c.external_ref)) : [];
+  const matched = new Set((matches ?? []).map((m) => m.external_ref));
+  const notMatched = mapped && matches ? mapped.clients.filter((c) => !matched.has(c.external_ref)) : [];
+  // Every client needs an email or a phone, so those with neither can't be imported.
+  const noContact = notMatched.filter((c) => !c.email && !c.phone);
+  const fresh = notMatched.filter((c) => c.email || c.phone);
+  const newCount = fresh.length;
   const missing = (k: keyof ImportClient) => fresh.filter((c) => !c[k]).length;
   const input = 'block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-royal file:px-3 file:py-2 file:font-semibold file:text-white';
 
@@ -105,10 +109,19 @@ export function ClientImport({ onClose, onDone }: { onClose: () => void; onDone:
               <Stat label="With visit history" value={fresh.filter((c) => c.visits > 0 || /Visit history/.test(c.note)).length} />
             </div>
             <p className="text-muted">
-              Missing: email {missing('email')} · mobile {missing('phone')} · date of birth {missing('date_of_birth')} · address {missing('address')} · emergency contact {missing('emergency_contact_name')}. {fresh.filter((c) => !c.email && !c.phone).length} have no email or phone.
+              Missing: email {missing('email')} · mobile {missing('phone')} · date of birth {missing('date_of_birth')} · address {missing('address')} · emergency contact {missing('emergency_contact_name')}. 
               {mapped.sharedEmails ? ` ${mapped.sharedEmails} share an email with a family member – the email stays on the most recently seen person and the note says whose it is.` : ''}
               {mapped.unlinkedAppointments ? ` ${mapped.unlinkedAppointments} appointments belong to patients not in the Patients file.` : ''}
             </p>
+            {noContact.length > 0 && (
+              <div>
+                <p className="mb-1 font-semibold">Can’t import – no email or phone ({noContact.length})</p>
+                <p className="mb-1 text-muted">Every client needs an email or a phone number. Add these by hand if you want them (their Cliniko visit history is in the Attendees file).</p>
+                <ul className="max-h-40 space-y-0.5 overflow-auto rounded-lg border border-line p-2">
+                  {noContact.map((c) => <li key={c.external_ref}>{c.full_name} <span className="text-muted">– {c.visits} visit{c.visits === 1 ? '' : 's'}{c.last_visit ? `, last ${c.last_visit}` : ''}{c.shared_email_with ? ` · shared an email with ${c.shared_email_with}` : ''}</span></li>)}
+                </ul>
+              </div>
+            )}
             {mapped.problems.length > 0 && <Notice tone="warn">{mapped.problems.join(' ')}</Notice>}
             {matches.length > 0 && (
               <div>

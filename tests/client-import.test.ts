@@ -66,4 +66,9 @@ test('import skips people already in ASPARC, is owner/manager only and safe to r
   const again = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows }, cookie: await adminCookie('manager') }))).json();
   assert.equal(again.imported, 0, 'nothing duplicated on a second run');
   assert.equal((await db().list('customers', { limit: 100 })).length, 3);
+
+  const lonely = { ...rows[0], external_ref: 'cliniko:555', email: null, phone: null };
+  const r3 = await (await POST(req('/api/admin/clients/import', { body: { action: 'import', rows: [lonely] }, cookie: await adminCookie('owner') }))).json();
+  assert.equal(r3.imported, 0);
+  assert.equal(r3.skipped[0].by, 'no email or phone');
 });
