@@ -1,3 +1,4 @@
+import { pageName, websiteStats, type WebsiteStats } from '../analytics/site';
 import { env } from '../config/env';
 import { db } from '../db';
 import { LEAD_SOURCE_LABELS, netCents, type DailySummary, type LeadSource } from '../db/types';
@@ -17,6 +18,8 @@ export interface SummaryData {
   payments: { connected: boolean; count: number; totalCents: number };
   outstandingFollowUps: { id: string; name: string; type: string; stage: string; due: string | null }[];
   attentionItems: { kind: 'lead' | 'conversation'; id: string; reason: string }[];
+  /** Anonymous website activity for the day (missing on summaries made before it existed). */
+  website?: WebsiteStats;
 }
 
 /** Builds the summary for a Melbourne calendar day from real records only. */
@@ -31,8 +34,9 @@ export async function buildDailySummary(ymd: string): Promise<SummaryData> {
     repo.list('payments', { since: start, until: end }),
     repo.list('leads', { limit: 1000 }),
     repo.list('conversations', { eq: { needs_attention: true }, limit: 200 }),
-    repo.list('customers', { limit: 2000 }),
+    repo.list('customers', { limit: 20000 }),
   ]);
+  const website = await websiteStats(start, end);
   const nameOf = new Map(customers.map((c) => [c.id, c.full_name]));
 
   const bySource = new Map<LeadSource, number>();
@@ -62,7 +66,19 @@ export async function buildDailySummary(ymd: string): Promise<SummaryData> {
     payments: { connected: Boolean(env.stripeKey || env.stripeWebhookSecret), count: succeeded.length, totalCents: succeeded.reduce((s, p) => s + netCents(p), 0) },
     outstandingFollowUps: outstanding.map((l) => ({ id: l.id, name: nameOf.get(l.customer_id) ?? 'Unknown', type: l.lead_type, stage: l.stage, due: l.follow_up_due })),
     attentionItems: attention,
+    website,
   };
+}
+
+function websiteText(w?: WebsiteStats): string[] {
+  if (!w) return [];
+  return [
+    `Website visitors: ${w.visitors} (${w.pageViews} page views${w.mobileShare !== null ? `, ${w.mobileShare}% on phones` : ''})`,
+    `Book online clicks: ${w.bookClicks} · booking page views: ${w.bookingPageViews} · call clicks: ${w.callClicks} · email clicks: ${w.emailClicks}`,
+    `Visitors came from: ${w.sources.length ? w.sources.map((x) => `${x.label} ${x.visitors}`).join(', ') : 'no visits recorded'}`,
+    `Top pages: ${w.topPages.length ? w.topPages.map((x) => `${pageName(x.path)} ${x.views}`).join(', ') : 'none'}`,
+    ...(w.linkClicks ? [`Tracked link / QR clicks: ${w.linkClicks} (${w.links.map((l) => `${l.slug} ${l.clicks}`).join(', ')})`] : []),
+  ];
 }
 
 export function renderSummaryText(s: SummaryData): string {
@@ -72,6 +88,7 @@ export function renderSummaryText(s: SummaryData): string {
     `New leads by channel: ${s.newLeadsByChannel.length ? s.newLeadsByChannel.map((c) => `${c.label} ${c.count}`).join(', ') : 'none'}`,
     `Academy enquiries: ${s.academyEnquiries}`,
     `Booking requests: ${s.bookingRequests}`,
+    ...websiteText(s.website),
     `Website chats: ${s.conversations}`,
     `Payments: ${s.payments.connected ? `${s.payments.count} ($${(s.payments.totalCents / 100).toFixed(2)})` : 'not connected'}`,
     `Outstanding follow-ups: ${s.outstandingFollowUps.length}`,
@@ -79,6 +96,21 @@ export function renderSummaryText(s: SummaryData): string {
     `Needs management attention: ${s.attentionItems.length}`,
     ...s.attentionItems.slice(0, 10).map((a) => `  - ${a.reason}`),
   ].join('\n');
+}
+
+function websiteHtml(w: WebsiteStats | undefined, row: (k: string, v: string | number) => string, list: (items: string[]) => string): string {
+  if (!w) return '';
+  return `<h3 style="color:#14519C;font-size:15px;margin:20px 0 4px">Website</h3><table width="100%" style="border-collapse:collapse">${[
+    row('Visitors', w.visitors),
+    row('Page views', w.pageViews),
+    row('Book online clicks', w.bookClicks),
+    row('Booking page views', w.bookingPageViews),
+    row('Call / email clicks', `${w.callClicks} / ${w.emailClicks}`),
+    ...(w.linkClicks ? [row('Tracked link / QR clicks', w.linkClicks)] : []),
+    ...(w.mobileShare !== null ? [row('On phones', `${w.mobileShare}%`)] : []),
+  ].join('')}</table>
+<p style="margin:10px 0 2px;color:#5b6670">Where visitors came from</p>${list(w.sources.map((x) => `${x.label}: ${x.visitors}`))}
+<p style="margin:10px 0 2px;color:#5b6670">Most viewed pages</p>${list(w.topPages.map((x) => `${pageName(x.path)}: ${x.views}`))}`;
 }
 
 function renderSummaryHtml(s: SummaryData): string {
@@ -93,6 +125,7 @@ function renderSummaryHtml(s: SummaryData): string {
     row('Website chats', s.conversations),
     row('Payments', s.payments.connected ? `${s.payments.count} · $${(s.payments.totalCents / 100).toFixed(2)}` : 'Not connected'),
   ].join('')}</table>
+${websiteHtml(s.website, row, list)}
 <h3 style="color:#14519C;font-size:15px;margin:20px 0 4px">New leads by channel</h3>${list(s.newLeadsByChannel.map((c) => `${c.label}: ${c.count}`))}
 <h3 style="color:#14519C;font-size:15px;margin:20px 0 4px">Outstanding follow-ups (${s.outstandingFollowUps.length})</h3>${list(s.outstandingFollowUps.slice(0, 15).map((f) => `${f.name} – ${f.type.replace(/_/g, ' ')} (${f.stage.replace(/_/g, ' ')})`))}
 <h3 style="color:#14519C;font-size:15px;margin:20px 0 4px">Requires attention (${s.attentionItems.length})</h3>${list(s.attentionItems.slice(0, 15).map((a) => a.reason))}`;
@@ -115,7 +148,7 @@ export async function runDailySummary(opts: { date?: string; email?: boolean } =
   if (wantEmail) {
     const r = await sendEmail({
       to: env.notifyEmailTo,
-      subject: `[ASPARC] Daily summary – ${ymd}: ${data.totalEnquiries} enquiries, ${data.attentionItems.length} need attention`,
+      subject: `[ASPARC] Daily summary – ${ymd}: ${data.website ? `${data.website.visitors} website visitors, ` : ''}${data.totalEnquiries} enquiries, ${data.attentionItems.length} need attention`,
       html: emailLayout(`Daily summary – ${ymd}`, renderSummaryHtml(data), { label: 'Open dashboard', url: `${env.siteUrl}/admin/reports` }),
       text: renderSummaryText(data),
       entityType: 'daily_summary',

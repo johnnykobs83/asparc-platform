@@ -829,6 +829,20 @@ export interface Attribution {
   at: Iso;
 }
 
+/** Anonymous website activity (migration 000030): no IP, cookie or browser details. */
+export const SITE_EVENT_KINDS = ['view', 'book_click', 'call_click', 'email_click', 'link_click'] as const;
+export type SiteEventKind = (typeof SITE_EVENT_KINDS)[number];
+export interface SiteEvent {
+  id: Uuid;
+  created_at: Iso;
+  kind: SiteEventKind;
+  path: string;
+  source: string;
+  device: 'mobile' | 'tablet' | 'desktop';
+  /** First page view of the day on that device. */
+  visitor: boolean;
+}
+
 export interface MarketingLink {
   id: Uuid;
   slug: string;
@@ -1290,6 +1304,7 @@ export interface Tables {
   movement_analyses: MovementAnalysis;
   movement_reports: MovementReport;
   marketing_links: MarketingLink;
+  site_events: SiteEvent;
   promo_codes: PromoCode;
   email_campaigns: EmailCampaign;
   email_sends: EmailSend;

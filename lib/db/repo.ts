@@ -185,6 +185,7 @@ export const DEFAULTS: { [K in TableName]?: Partial<Tables[K]> } = {
     emailed_at: null, viewed_at: null, opted_in_at: null, opt_in_choice: null, created_by: null,
   },
   marketing_links: { campaign: null, clicks: 0, last_clicked_at: null, active: true, created_by: null },
+  site_events: { source: 'Direct', device: 'desktop', visitor: false },
   promo_codes: { service_slugs: [], starts_on: null, ends_on: null, max_uses: null, uses: 0, first_visit_only: false, campaign: null, active: true, created_by: null },
   email_campaigns: { preheader: null, cta_label: null, cta_url: null, status: 'draft', recipients: 0, sent_count: 0, failed_count: 0, test_sent_at: null, started_at: null, sent_at: null, sent_by: null, created_by: null },
   email_sends: { customer_id: null, status: 'queued', provider_id: null, error: null, sent_at: null },

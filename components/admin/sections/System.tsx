@@ -235,7 +235,13 @@ interface Summary {
   payments: { connected: boolean; count: number; totalCents: number };
   outstandingFollowUps: { id: string; name: string; type: string; stage: string; due: string | null }[];
   attentionItems: { kind: string; id: string; reason: string }[];
+  website?: {
+    visitors: number; pageViews: number; bookClicks: number; bookingPageViews: number; callClicks: number; emailClicks: number; linkClicks: number;
+    mobileShare: number | null; topPages: { path: string; views: number }[]; sources: { label: string; visitors: number }[]; links: { slug: string; clicks: number }[];
+  };
 }
+
+const PAGE_LABELS: Record<string, string> = { '/': 'Home', '/book': 'Book online', '/clinic': 'Clinic', '/about': 'About', '/contact': 'Contact', '/performance-academy': 'Academy', '/sports-performance': 'Sports performance', '/rehabilitation': 'Rehabilitation', '/recovery-remedial-massage': 'Remedial massage', '/performance-testing': 'Performance testing', '/club-performance-services': 'Club services', '/consulting': 'Consulting', '/members': 'Members area' };
 
 export function ReportsSection({ can }: { can: Can }) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());
@@ -275,6 +281,29 @@ export function ReportsSection({ can }: { can: Can }) {
             <StatCard label="Chats" value={s.conversations} />
             <StatCard label="Payments" value={s.payments.connected ? fmtMoney(s.payments.totalCents) : '—'} hint={s.payments.connected ? undefined : 'Not connected'} tone={s.payments.connected ? 'default' : 'muted'} />
           </div>
+          {s.website && (
+            <Panel title={`Website · ${s.date}`}>
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+                <StatCard label="Visitors" value={s.website.visitors} hint={s.website.mobileShare !== null ? `${s.website.mobileShare}% on phones` : undefined} />
+                <StatCard label="Page views" value={s.website.pageViews} />
+                <StatCard label="Book online clicks" value={s.website.bookClicks} />
+                <StatCard label="Booking page views" value={s.website.bookingPageViews} />
+                <StatCard label="Call / email clicks" value={`${s.website.callClicks} / ${s.website.emailClicks}`} />
+                <StatCard label="Tracked link / QR clicks" value={s.website.linkClicks} />
+              </div>
+              <div className="mt-5 grid gap-6 md:grid-cols-2">
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Where visitors came from</p>
+                  {s.website.sources.length ? <BarList data={s.website.sources.map((x) => ({ label: x.label, value: x.visitors }))} /> : <p className="text-sm text-muted">No visits recorded.</p>}
+                </div>
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Most viewed pages</p>
+                  {s.website.topPages.length ? <BarList data={s.website.topPages.map((x) => ({ label: PAGE_LABELS[x.path] ?? x.path, value: x.views }))} /> : <p className="text-sm text-muted">No page views recorded.</p>}
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-muted">Counted anonymously on the website itself – no cookies or personal details. Visitors who switch on Do Not Track aren’t counted.</p>
+            </Panel>
+          )}
           <div className="grid gap-6 lg:grid-cols-3">
             <Panel title={`New leads by channel · ${s.date}`}>
               <BarList data={s.newLeadsByChannel.map((c) => ({ label: c.label, value: c.count }))} />

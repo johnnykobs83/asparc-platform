@@ -3,6 +3,7 @@ import type { PublicSiteData } from '@/lib/kb/service';
 import { ChatWidget } from '../chat/ChatWidget';
 import { AttributionCapture } from './AttributionCapture';
 import { RevealOnScroll } from './Motion';
+import { SiteTracker } from './SiteTracker';
 import { StickyBookBar } from './StickyBookBar';
 import { Footer } from './Footer';
 import { Header } from './Header';
@@ -35,6 +36,7 @@ export function SiteShell({ site, children }: { site: PublicSiteData; children: 
       <Footer site={site} />
       <ChatWidget services={services} />
       <AttributionCapture />
+      <SiteTracker />
       <RevealOnScroll />
       <StickyBookBar onlineBooking={Boolean(site.onlineBooking)} offer={site.offer ?? null} />
     </>

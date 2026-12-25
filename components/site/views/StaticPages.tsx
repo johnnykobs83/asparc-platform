@@ -82,6 +82,8 @@ export function PrivacyView({ site }: { site: PublicSiteData }) {
           <p>For athletes under 18, we communicate with, and obtain consent from, a parent or guardian. Academy registrations must be completed by a parent or guardian. We collect only the minimum information about young athletes needed to run the program.</p>
           <h2>ASPARC AI (website chat)</h2>
           <p>Our website chat is an AI assistant, not a person. Conversations are recorded so our team can follow up and improve the service. The assistant does not provide medical advice and cannot confirm bookings or payments. Please do not share payment card or medical details in chat – card numbers are automatically removed.</p>
+          <h2>Website visit counts</h2>
+          <p>To see how people find us, our website counts page views and clicks on buttons such as Book online, along with the kind of device and the site you came from (for example Google or Instagram). These counts are anonymous: we don’t record your IP address or set a tracking cookie for this, and if your browser sends a Do Not Track signal you aren’t counted.</p>
           <h2>Who we share information with</h2>
           <p>We do not sell your personal information. We use trusted service providers to operate our business, which may store or process information on our behalf, including outside Australia:</p>
           <ul>
