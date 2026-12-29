@@ -6,6 +6,8 @@ import type { PublicSiteData } from '@/lib/kb/service';
 import { Check, CtaBand, DraftBadge, FeaturedOffer, ImageSlot, Section, SectionHeading, featuredServices, priceText } from '../ui';
 import { BookStrip, ReviewsBlock, StatsBand } from '../LiveBlocks';
 import { DivisionGrid } from './DivisionPages';
+import { ReelStrip } from '../Reels';
+import { reelsFor } from '@/lib/site/reels';
 
 const PILLARS = [
   { word: 'Perform', text: 'Strength, speed, power and conditioning built for your sport.' },
@@ -92,6 +94,8 @@ export function HomeView({ site }: { site: PublicSiteData }) {
         <SectionHeading eyebrow="What we do" title={<>Four ways <span className="text-royal">we work with you</span></>} intro="Whether you run a club, train as an individual, have a young footballer at home or need expert advice – there’s a part of ASPARC built for you." />
         <DivisionGrid />
       </Section>
+
+      <ReelStrip reels={reelsFor('home')} eyebrow="Watch" title={<>See ASPARC <span className="text-royal">in action</span></>} intro="Under a minute each. Turn your sound on." />
 
       <BookStrip onlineBooking={Boolean(site.onlineBooking)} offer={site.offer ?? null} />
 

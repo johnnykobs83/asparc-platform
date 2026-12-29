@@ -9,6 +9,7 @@ export interface NavItem {
 /** Main menu: ASPARC's four areas of business, then About. */
 export const NAV: NavItem[] = [
   ...DIVISIONS.map((d) => ({ href: d.href, label: d.nav, ...(d.key === 'clinic' ? { children: [{ href: '/clinic', label: 'Clinic overview' }, ...CLINIC_PAGES] } : {}) })),
+  { href: '/videos', label: 'Videos' },
   { href: '/about', label: 'About' },
 ];
 

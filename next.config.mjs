@@ -21,6 +21,8 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Reels: videos and stills – kept by the browser for a week, so replays don't download again.
+      { source: '/reels/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] },
       // Movement Analysis takes posture photos with the phone camera inside the page.
       // Listed after the site-wide headers so this Permissions-Policy wins for this page only.
       {

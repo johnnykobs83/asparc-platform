@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { reelsFor } from '@/lib/site/reels';
+import { ReelStrip } from '../Reels';
 import { IMAGES } from '@/lib/brand';
 import type { Service } from '@/lib/db/types';
 import type { PublicSiteData } from '@/lib/kb/service';
@@ -59,6 +61,11 @@ function Steps({ steps, dark = false }: { steps: [string, string][]; dark?: bool
 }
 
 /* ---------------------------------------------------------------- */
+/** Speed coaching: the coach reel as the feature, the drill beside it as the free tip. */
+function ReelPair() {
+  return <ReelStrip reels={reelsFor('speed')} eyebrow="Speed development" title={<>Get coached. <span className="text-royal">Get moving.</span></>} intro="See how our coaches help you with your speed, then try a drill yourself." columns={2} />;
+}
+
 export function SportsPerformanceView({ site }: { site: PublicSiteData }) {
   const all = site.services.filter((s) => s.category === 'performance');
   // Session pricing by group size (1-on-1 … 10+) is shown as its own table, not as service cards.
@@ -78,6 +85,7 @@ export function SportsPerformanceView({ site }: { site: PublicSiteData }) {
         <SectionHeading eyebrow="What we offer" title="Performance services" intro="Programs are built around your sport, your training history and your goals. Where a price isn’t shown, it’s provided on enquiry while packages are finalised." />
         <ServiceGrid services={services} />
       </Section>
+      <ReelPair />
       {tiers.length > 0 && (
         <Section tone="mist" id="session-pricing" className="scroll-mt-24">
           <SectionHeading eyebrow="Session pricing" title="1-on-1 or train together" intro="Every training session is 60 minutes with an ASPARC coach. The more athletes in the session, the lower the price per person." />

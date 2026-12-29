@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { IMAGES } from '@/lib/brand';
 import type { PublicSiteData } from '@/lib/kb/service';
 import { CLINIC_PAGES, DIVISIONS, type Division } from '@/lib/site/divisions';
+import { reelsFor } from '@/lib/site/reels';
 import { EnquiryForm } from '../EnquiryForm';
+import { ReelFeature } from '../Reels';
 import { Check, CtaBand, FeaturedOffer, NumberedCard, PageHero, PayOrBook, Section, SectionHeading, cx, featuredServices, perPerson, priceText } from '../ui';
 
 const TONES: Record<Division['key'], string> = {
@@ -79,6 +81,9 @@ export function ClubServicesView() {
       >
         <Link href="#enquire" className="btn-primary">Talk to us about your club</Link>
       </PageHero>
+      {reelsFor('club').map((r) => (
+        <ReelFeature key={r.id} reel={r} eyebrow="Squad testing" title={<>We come <span className="text-sky">to you.</span></>} />
+      ))}
       <Section>
         <div className="grid gap-14 lg:grid-cols-12">
           <div className="lg:col-span-5">

@@ -48,6 +48,7 @@ export function Footer({ site }: { site: PublicSiteData }) {
           <h2 className="eyebrow mb-4">ASPARC</h2>
           <ul className="space-y-2.5 text-sm text-white/75">
             <li><Link href="/about" className="hover:text-white">About</Link></li>
+            <li><Link href="/videos" className="hover:text-white">Videos</Link></li>
             <li><Link href="/contact" className="hover:text-white">Contact</Link></li>
             <li><Link href="/performance-academy#enrol" className="hover:text-white">Academy enrolment</Link></li>
             <li><Link href="/club-performance-services#enquire" className="hover:text-white">Club enquiries</Link></li>
